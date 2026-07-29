@@ -1,0 +1,68 @@
+<Window x:Class="Fuguang.Spike.PinWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="浮光钉图"
+        Width="460"
+        Height="320"
+        MinWidth="220"
+        MinHeight="140"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="CenterScreen"
+        MouseWheel="Window_MouseWheel">
+    <Border CornerRadius="14"
+            BorderBrush="#55FFFFFF"
+            BorderThickness="1"
+            Background="#F21A202B">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="38"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0"
+                  Background="#251A202B"
+                  MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Margin="12,0"
+                           VerticalAlignment="Center"
+                           Foreground="#C8D5E2"
+                           Text="浮光钉图 · 滚轮缩放"/>
+                <Slider x:Name="OpacitySlider"
+                        Grid.Column="1"
+                        Width="90"
+                        Margin="8,0"
+                        Minimum="0.25"
+                        Maximum="1"
+                        Value="1"
+                        VerticalAlignment="Center"
+                        ValueChanged="OpacitySlider_ValueChanged"/>
+                <Button Grid.Column="2"
+                        Width="44"
+                        Content="复制"
+                        Foreground="White"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="CopyButton_Click"/>
+                <Button Grid.Column="3"
+                        Width="38"
+                        Content="×"
+                        FontSize="18"
+                        Foreground="White"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="CloseButton_Click"/>
+            </Grid>
+            <Border Grid.Row="1" Padding="10">
+                <ContentControl x:Name="PinnedContent"/>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
