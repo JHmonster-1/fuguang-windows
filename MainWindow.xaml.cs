@@ -151,7 +151,16 @@ public partial class MainWindow : Window
         try
         {
             var desktop = ScreenCaptureService.CaptureVirtualDesktop();
-            var overlay = new SelectionOverlay(desktop, _diagnosticsMode);
+            var overlay = new SelectionOverlay(
+                desktop,
+                _settings.Screenshot.IsRounded,
+                _diagnosticsMode);
+            overlay.RoundedChanged += isRounded =>
+            {
+                _settings.Screenshot.IsRounded = isRounded;
+                _settingsService.Save(_settings);
+                DiagnosticLog.Write($"截图圆角偏好已保存：{isRounded}。");
+            };
             overlay.SelectionCompleted += (_, image) =>
             {
                 try
@@ -164,11 +173,13 @@ public partial class MainWindow : Window
                     ShowError(error.Message);
                 }
             };
-            overlay.PinRequested += (_, image) =>
+            overlay.PinRequested += (_, request) =>
             {
-                var pinWindow = new PinWindow(image, _diagnosticsMode);
+                var pinWindow = new PinWindow(request.Image, request.ScreenBounds, _diagnosticsMode);
                 pinWindow.Show();
-                DiagnosticLog.Write($"截图选区已直接钉图，尺寸：{image.PixelWidth}×{image.PixelHeight}。");
+                DiagnosticLog.Write(
+                    $"截图选区已直接钉图，尺寸：{request.Image.PixelWidth}×{request.Image.PixelHeight}，"
+                    + $"位置：{request.ScreenBounds.Left:0},{request.ScreenBounds.Top:0}。");
             };
             overlay.Closed += (_, _) => _isSelectingScreenshot = false;
             overlay.Show();

@@ -4,65 +4,58 @@
         Title="浮光钉图"
         Width="460"
         Height="320"
-        MinWidth="220"
-        MinHeight="140"
+        MinWidth="32"
+        MinHeight="32"
         WindowStyle="None"
+        ResizeMode="NoResize"
         AllowsTransparency="True"
         Background="Transparent"
         ShowInTaskbar="False"
+        ShowActivated="False"
         Topmost="True"
         WindowStartupLocation="CenterScreen"
-        MouseWheel="Window_MouseWheel">
-    <Border CornerRadius="14"
-            BorderBrush="#55FFFFFF"
-            BorderThickness="1"
-            Background="#F21A202B">
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="38"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
-            <Grid Grid.Row="0"
-                  Background="#251A202B"
-                  MouseLeftButtonDown="Header_MouseLeftButtonDown">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Margin="12,0"
-                           VerticalAlignment="Center"
-                           Foreground="#C8D5E2"
-                           Text="浮光钉图 · 滚轮缩放"/>
-                <Slider x:Name="OpacitySlider"
-                        Grid.Column="1"
-                        Width="90"
-                        Margin="8,0"
-                        Minimum="0.25"
-                        Maximum="1"
-                        Value="1"
-                        VerticalAlignment="Center"
-                        ValueChanged="OpacitySlider_ValueChanged"/>
-                <Button Grid.Column="2"
-                        Width="44"
-                        Content="复制"
-                        Foreground="White"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Click="CopyButton_Click"/>
-                <Button Grid.Column="3"
-                        Width="38"
-                        Content="×"
-                        FontSize="18"
-                        Foreground="White"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Click="CloseButton_Click"/>
-            </Grid>
-            <Border Grid.Row="1" Padding="10">
-                <ContentControl x:Name="PinnedContent"/>
-            </Border>
-        </Grid>
-    </Border>
+        MouseWheel="Window_MouseWheel"
+        MouseLeftButtonDown="Window_MouseLeftButtonDown"
+        MouseMove="Window_MouseMove"
+        MouseLeftButtonUp="Window_MouseLeftButtonUp">
+    <Window.ContextMenu>
+        <ContextMenu>
+            <MenuItem Header="复制" Click="CopyMenuItem_Click"/>
+            <Separator/>
+            <MenuItem Header="关闭" Click="CloseMenuItem_Click"/>
+        </ContextMenu>
+    </Window.ContextMenu>
+
+    <Grid>
+        <Border x:Name="PinSurface"
+                Margin="14"
+                CornerRadius="12"
+                BorderBrush="#44FFFFFF"
+                BorderThickness="1"
+                Background="Transparent">
+            <Border.Effect>
+                <DropShadowEffect Color="#FF000000"
+                                  BlurRadius="22"
+                                  ShadowDepth="4"
+                                  Opacity="0.48"/>
+            </Border.Effect>
+            <ContentControl x:Name="PinnedContent"/>
+        </Border>
+
+        <Border x:Name="OpacityBadge"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Top"
+                Margin="22"
+                Padding="9,5"
+                CornerRadius="7"
+                Background="#E61B2230"
+                Visibility="Collapsed"
+                IsHitTestVisible="False">
+            <TextBlock x:Name="OpacityBadgeText"
+                       Foreground="White"
+                       FontFamily="Microsoft YaHei UI"
+                       FontSize="12"
+                       Text="不透明度：100%"/>
+        </Border>
+    </Grid>
 </Window>

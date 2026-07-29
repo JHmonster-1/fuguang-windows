@@ -8,7 +8,7 @@
         ShowInTaskbar="False"
         Topmost="True"
         Cursor="Cross"
-        KeyDown="Window_KeyDown">
+        PreviewKeyDown="Window_KeyDown">
     <Window.Resources>
         <Style x:Key="ToolbarButtonStyle" TargetType="Button">
             <Setter Property="Foreground" Value="#F7FAFF"/>
@@ -61,6 +61,7 @@
 
         <Canvas x:Name="CaptureSurface"
                 Background="Transparent"
+                Focusable="True"
                 PreviewMouseLeftButtonDown="CaptureSurface_MouseLeftButtonDown"
                 PreviewMouseMove="CaptureSurface_MouseMove"
                 PreviewMouseLeftButtonUp="CaptureSurface_MouseLeftButtonUp"
@@ -88,19 +89,24 @@
                 </Border.Effect>
             </Border>
 
+            <Canvas x:Name="SelectionHandles"
+                    Visibility="Collapsed"
+                    IsHitTestVisible="False"/>
+
             <Border x:Name="InstructionPanel"
                     Padding="16,9"
                     CornerRadius="14"
                     Background="#E61B2230"
                     IsHitTestVisible="False">
-                <TextBlock Text="拖动选择截图区域 · Esc 或右键取消"
+                <TextBlock x:Name="InstructionText"
+                           Text="拖动选择截图区域 · Esc 或右键取消"
                            Foreground="White"
                            FontFamily="Microsoft YaHei UI"
                            FontSize="13"/>
             </Border>
 
             <Border x:Name="TopToolbar"
-                    Visibility="Collapsed"
+                    Visibility="Visible"
                     Padding="7"
                     CornerRadius="11"
                     Background="#F21B2230"
@@ -111,10 +117,12 @@
                     <Button x:Name="SizeButton"
                             Style="{StaticResource ToolbarButtonStyle}"
                             Click="SizeButton_Click"
-                            ToolTip="当前为自由尺寸">
+                            ToolTip="选择自由尺寸、固定尺寸或常用预设">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="尺寸 "/>
-                            <TextBlock x:Name="SelectionSizeText" Text="0 × 0" Foreground="#FF8DB9FF"/>
+                            <TextBlock x:Name="SizeModeText" Text="自由尺寸"/>
+                            <TextBlock Text="  ·  "/>
+                            <TextBlock x:Name="SelectionSizeText" Text="等待框选" Foreground="#FF8DB9FF"/>
+                            <TextBlock Text="  ▾"/>
                         </StackPanel>
                     </Button>
                     <Border Width="1" Margin="4,4" Background="#334D5C75"/>
@@ -134,6 +142,130 @@
                             ToolTip="切换截图阴影"/>
                 </StackPanel>
             </Border>
+
+            <Popup x:Name="SizePopup"
+                   PlacementTarget="{Binding ElementName=SizeButton}"
+                   Placement="Bottom"
+                   StaysOpen="False"
+                   AllowsTransparency="True"
+                   PopupAnimation="Fade">
+                <Border Width="430"
+                        MaxHeight="430"
+                        Margin="0,8,0,0"
+                        Padding="16"
+                        CornerRadius="12"
+                        Background="#FAF7F9FC"
+                        BorderBrush="#334D5C75"
+                        BorderThickness="1"
+                        PreviewKeyDown="Window_KeyDown">
+                    <Border.Effect>
+                        <DropShadowEffect Color="#FF000000"
+                                          BlurRadius="24"
+                                          ShadowDepth="6"
+                                          Opacity="0.35"/>
+                    </Border.Effect>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="截图尺寸"
+                                           FontFamily="Microsoft YaHei UI"
+                                           FontSize="16"
+                                           FontWeight="SemiBold"
+                                           Foreground="#FF172033"/>
+                                <TextBlock x:Name="ScreenMaximumText"
+                                           Margin="0,3,0,0"
+                                           FontFamily="Microsoft YaHei UI"
+                                           FontSize="12"
+                                           Foreground="#FF6F7C91"/>
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Content="自由尺寸"
+                                    Padding="12,7"
+                                    Foreground="#FF3478F6"
+                                    Background="#143478F6"
+                                    BorderThickness="0"
+                                    Click="FreeSizeButton_Click"/>
+                        </Grid>
+
+                        <TextBlock Grid.Row="1"
+                                   Margin="0,16,0,7"
+                                   Text="固定尺寸"
+                                   FontFamily="Microsoft YaHei UI"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="#FF172033"/>
+
+                        <Grid Grid.Row="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="24"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="74"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="CustomWidthTextBox"
+                                     Height="34"
+                                     Padding="8,5"
+                                     VerticalContentAlignment="Center"
+                                     ToolTip="宽度，仅支持正整数"/>
+                            <TextBlock Grid.Column="1"
+                                       Text="×"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Foreground="#FF6F7C91"/>
+                            <TextBox x:Name="CustomHeightTextBox"
+                                     Grid.Column="2"
+                                     Height="34"
+                                     Padding="8,5"
+                                     VerticalContentAlignment="Center"
+                                     ToolTip="高度，仅支持正整数"/>
+                            <Button Grid.Column="3"
+                                    Margin="10,0,0,0"
+                                    Content="应用"
+                                    Foreground="White"
+                                    Background="#FF3478F6"
+                                    BorderThickness="0"
+                                    Click="ApplyCustomSizeButton_Click"/>
+                        </Grid>
+
+                        <TextBlock Grid.Row="3"
+                                   Margin="0,16,0,7"
+                                   Text="常用尺寸"
+                                   FontFamily="Microsoft YaHei UI"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="#FF172033"/>
+
+                        <Grid Grid.Row="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="74"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="PresetSizeComboBox"
+                                      Height="34"
+                                      VerticalContentAlignment="Center"/>
+                            <Button Grid.Column="1"
+                                    Margin="10,0,0,0"
+                                    Content="应用"
+                                    Foreground="White"
+                                    Background="#FF3478F6"
+                                    BorderThickness="0"
+                                    Click="ApplyPresetSizeButton_Click"/>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Popup>
 
             <Border x:Name="BottomToolbar"
                     Visibility="Collapsed"
@@ -168,19 +300,23 @@
                         <Button Content="录屏" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
                         <Button Content="延迟截图" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
                         <Border Width="1" Margin="4,4" Background="#334D5C75"/>
-                        <Button Content="钉图"
+                        <Button x:Name="PinButton"
+                                Content="钉图"
                                 Style="{StaticResource ToolbarButtonStyle}"
                                 Click="PinButton_Click"
                                 ToolTip="将当前截图钉在桌面"/>
-                        <Button Content="关闭"
+                        <Button x:Name="CloseButton"
+                                Content="关闭"
                                 Style="{StaticResource ToolbarButtonStyle}"
                                 Click="CloseButton_Click"
                                 ToolTip="关闭截图"/>
-                        <Button Content="复制"
+                        <Button x:Name="CopyButton"
+                                Content="复制"
                                 Style="{StaticResource PrimaryToolbarButtonStyle}"
                                 Click="CopyButton_Click"
                                 ToolTip="复制当前截图"/>
-                        <Button Content="下载"
+                        <Button x:Name="DownloadButton"
+                                Content="下载"
                                 Style="{StaticResource ToolbarButtonStyle}"
                                 Click="DownloadButton_Click"
                                 ToolTip="保存为 PNG 图片"/>

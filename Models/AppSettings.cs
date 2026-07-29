@@ -4,6 +4,12 @@ public sealed class AppSettings
 {
     public int SchemaVersion { get; set; } = 1;
     public ShortcutSettings Shortcuts { get; set; } = new();
+    public ScreenshotSettings Screenshot { get; set; } = new();
+}
+
+public sealed class ScreenshotSettings
+{
+    public bool IsRounded { get; set; }
 }
 
 public sealed class ShortcutSettings
