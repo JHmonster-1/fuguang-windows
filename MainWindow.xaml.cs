@@ -1,8 +1,11 @@
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
 using Fuguang.Spike.Models;
 using Fuguang.Spike.Services;
 using Forms = System.Windows.Forms;
@@ -11,6 +14,13 @@ namespace Fuguang.Spike;
 
 public partial class MainWindow : Window
 {
+    private static readonly HashSet<string> BoundKeys =
+    [
+        "4", "W", "E", "T", "Y", "U", "O", "P",
+        "A", "S", "D", "F", "G", "H", "K",
+        "X", "C", "V", "B"
+    ];
+
     private readonly SettingsService _settingsService = new();
     private readonly AppSettings _settings;
     private readonly bool _diagnosticsMode;
@@ -30,6 +40,7 @@ public partial class MainWindow : Window
         }
         DiagnosticLog.Write($"主窗口构造，诊断模式：{_diagnosticsMode}");
         _settings = _settingsService.Load();
+        ApplyLauncherBindings();
         ApplySettingsToForm();
 
         SourceInitialized += MainWindow_SourceInitialized;
@@ -60,6 +71,7 @@ public partial class MainWindow : Window
             && !_isSelectingScreenshot
             && DateTime.UtcNow >= _suppressAutoHideUntilUtc)
         {
+            _hotkeyService?.UnregisterPanelKeys();
             Hide();
             DiagnosticLog.Write("主窗口因失焦隐藏。");
         }
@@ -70,6 +82,7 @@ public partial class MainWindow : Window
         if (!_allowClose)
         {
             e.Cancel = true;
+            _hotkeyService?.UnregisterPanelKeys();
             Hide();
             return;
         }
@@ -88,12 +101,19 @@ public partial class MainWindow : Window
                     ShowPanel();
                     break;
                 case HotkeyService.ScreenshotId:
+                case HotkeyService.PanelScreenshotId:
                     await BeginScreenshotAsync();
                     break;
                 case HotkeyService.PinClipboardId:
                     PinClipboardContent();
                     break;
+                case HotkeyService.PanelPinClipboardId:
+                    _hotkeyService?.UnregisterPanelKeys();
+                    Hide();
+                    PinClipboardContent();
+                    break;
                 case HotkeyService.ShowDesktopId:
+                case HotkeyService.PanelShowDesktopId:
                     await ShowDesktopAsync();
                     break;
             }
@@ -135,6 +155,19 @@ public partial class MainWindow : Window
         Topmost = false;
         Topmost = true;
         Focus();
+        var panelKeyErrors = _hotkeyService?.RegisterPanelKeys() ?? [];
+        if (panelKeyErrors.Count > 0)
+        {
+            StatusText.Text = "面板单键注册失败：" + string.Join("；", panelKeyErrors);
+            DiagnosticLog.Write(StatusText.Text);
+        }
+        else
+        {
+            DiagnosticLog.Write("面板单键 S / D / P 注册成功。");
+        }
+        Dispatcher.BeginInvoke(
+            () => Keyboard.Focus(RootGrid),
+            DispatcherPriority.Input);
     }
 
     private async Task BeginScreenshotAsync()
@@ -145,6 +178,7 @@ public partial class MainWindow : Window
         }
 
         _isSelectingScreenshot = true;
+        _hotkeyService?.UnregisterPanelKeys();
         Hide();
         await Task.Delay(180);
 
@@ -243,6 +277,7 @@ public partial class MainWindow : Window
         DiagnosticLog.Write("开始执行回到桌面。");
         try
         {
+            _hotkeyService?.UnregisterPanelKeys();
             Hide();
             await DesktopService.ShowDesktopAsync();
             DiagnosticLog.Write("回到桌面的键盘事件已发送。");
@@ -254,50 +289,41 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SaveShortcutsButton_Click(object sender, RoutedEventArgs e)
+    private void ApplyLauncherBindings()
     {
-        if (_hotkeyService is null)
+        var changed = false;
+        changed |= SetShortcutIfDifferent(
+            _settings.Shortcuts.Screenshot,
+            "Ctrl+Alt+S",
+            value => _settings.Shortcuts.Screenshot = value);
+        changed |= SetShortcutIfDifferent(
+            _settings.Shortcuts.ShowDesktop,
+            "Ctrl+Alt+D",
+            value => _settings.Shortcuts.ShowDesktop = value);
+        changed |= SetShortcutIfDifferent(
+            _settings.Shortcuts.PinClipboard,
+            "Ctrl+Alt+P",
+            value => _settings.Shortcuts.PinClipboard = value);
+
+        if (changed)
         {
-            return;
+            _settingsService.Save(_settings);
+            DiagnosticLog.Write("浮光面板动作快捷键已更新为 Ctrl+Alt+S / D / P。");
+        }
+    }
+
+    private static bool SetShortcutIfDifferent(
+        string current,
+        string target,
+        Action<string> apply)
+    {
+        if (string.Equals(current, target, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
         }
 
-        var previous = _settings.Shortcuts.Clone();
-        var candidate = new ShortcutSettings
-        {
-            OpenPanel = PanelShortcutTextBox.Text.Trim(),
-            Screenshot = ScreenshotShortcutTextBox.Text.Trim(),
-            PinClipboard = PinShortcutTextBox.Text.Trim(),
-            ShowDesktop = DesktopShortcutTextBox.Text.Trim()
-        };
-
-        var duplicate = new[]
-        {
-            candidate.OpenPanel,
-            candidate.Screenshot,
-            candidate.PinClipboard,
-            candidate.ShowDesktop
-        }
-        .GroupBy(value => value, StringComparer.OrdinalIgnoreCase)
-        .FirstOrDefault(group => group.Count() > 1);
-
-        if (duplicate is not null)
-        {
-            StatusText.Text = $"保存失败：快捷键 {duplicate.Key} 被重复使用。";
-            return;
-        }
-
-        var errors = _hotkeyService.RegisterAll(candidate);
-        if (errors.Count > 0)
-        {
-            _hotkeyService.RegisterAll(previous);
-            StatusText.Text = "保存失败：" + string.Join("；", errors);
-            return;
-        }
-
-        _settings.Shortcuts = candidate;
-        _settingsService.Save(_settings);
-        ApplySettingsToForm();
-        StatusText.Text = $"快捷键已保存到 {_settingsService.SettingsPath}";
+        apply(target);
+        return true;
     }
 
     private void RegisterConfiguredHotkeys()
@@ -315,42 +341,118 @@ public partial class MainWindow : Window
 
     private void ApplySettingsToForm()
     {
-        PanelShortcutTextBox.Text = _settings.Shortcuts.OpenPanel;
-        ScreenshotShortcutTextBox.Text = _settings.Shortcuts.Screenshot;
-        PinShortcutTextBox.Text = _settings.Shortcuts.PinClipboard;
-        DesktopShortcutTextBox.Text = _settings.Shortcuts.ShowDesktop;
-        ScreenshotHint.Text = _settings.Shortcuts.Screenshot;
-        PinHint.Text = _settings.Shortcuts.PinClipboard;
-        DesktopHint.Text = _settings.Shortcuts.ShowDesktop;
+        StatusText.Text = "面板内直接按：S 截图 · D 桌面 · P 钉图";
     }
 
-    private void ScreenshotButton_Click(object sender, RoutedEventArgs e)
+    private async void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        _ = BeginScreenshotAsync();
+        if (e.IsRepeat
+            || Keyboard.Modifiers != ModifierKeys.None
+            || _isSelectingScreenshot)
+        {
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.S:
+                e.Handled = true;
+                DiagnosticLog.Write("面板内按下 S，执行区域截图。");
+                await BeginScreenshotAsync();
+                break;
+            case Key.D:
+                e.Handled = true;
+                DiagnosticLog.Write("面板内按下 D，执行回到桌面。");
+                await ShowDesktopAsync();
+                break;
+            case Key.P:
+                e.Handled = true;
+                DiagnosticLog.Write("面板内按下 P，执行钉住剪贴板。");
+                _hotkeyService?.UnregisterPanelKeys();
+                Hide();
+                PinClipboardContent();
+                break;
+        }
     }
 
-    private void PinClipboardButton_Click(object sender, RoutedEventArgs e)
+    private async void KeyButton_Click(object sender, RoutedEventArgs e)
     {
-        Hide();
-        PinClipboardContent();
+        if (sender is not Button { Tag: string key })
+        {
+            return;
+        }
+
+        switch (key)
+        {
+            case "S":
+                await BeginScreenshotAsync();
+                break;
+            case "D":
+                await ShowDesktopAsync();
+                break;
+            case "P":
+                _hotkeyService?.UnregisterPanelKeys();
+                Hide();
+                PinClipboardContent();
+                break;
+            default:
+                StatusText.Text = BoundKeys.Contains(key)
+                    ? $"{key} 键已保持绑定，具体动作待后续配置"
+                    : $"{key} 键当前未绑定";
+                break;
+        }
     }
 
-    private void ShowDesktopButton_Click(object sender, RoutedEventArgs e)
+    private void SearchButton_Click(object sender, RoutedEventArgs e)
     {
-        _ = ShowDesktopAsync();
+        StatusText.Text = "搜索绑定将在后续版本开放";
     }
 
-    private void HideButton_Click(object sender, RoutedEventArgs e)
+    private void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
-        Hide();
+        StatusText.Text =
+            $"面板 {_settings.Shortcuts.OpenPanel} · 截图 {_settings.Shortcuts.Screenshot} · "
+            + $"桌面 {_settings.Shortcuts.ShowDesktop} · 钉图 {_settings.Shortcuts.PinClipboard}";
     }
 
-    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void ModifierButton_Click(object sender, RoutedEventArgs e)
     {
-        if (e.ButtonState == MouseButtonState.Pressed)
+        StatusText.Text = "当前版本固定使用 Ctrl + Alt，其他修饰键暂保留绑定状态";
+    }
+
+    private void Panel_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ButtonState != MouseButtonState.Pressed
+            || FindAncestor<Button>(e.OriginalSource as DependencyObject) is not null)
+        {
+            return;
+        }
+
+        try
         {
             DragMove();
+            e.Handled = true;
         }
+        catch (InvalidOperationException error)
+        {
+            DiagnosticLog.Write($"移动浮光面板失败：{error.Message}");
+        }
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? source)
+        where T : DependencyObject
+    {
+        while (source is not null)
+        {
+            if (source is T match)
+            {
+                return match;
+            }
+
+            source = VisualTreeHelper.GetParent(source);
+        }
+
+        return null;
     }
 
     private void ExitApplication()

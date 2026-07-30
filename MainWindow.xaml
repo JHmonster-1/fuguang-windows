@@ -1,147 +1,459 @@
-<Window x:Class="Fuguang.Spike.MainWindow"
+﻿<Window x:Class="Fuguang.Spike.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="浮光技术 Spike"
-        Width="720"
-        Height="520"
+        xmlns:svgc="http://sharpvectors.codeplex.com/svgc/"
+        Title="浮光"
+        Width="821"
+        Height="391"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterScreen"
-        Topmost="True">
-    <Border CornerRadius="24"
-            BorderBrush="#42FFFFFF"
-            BorderThickness="1"
-            Padding="26">
-        <Border.Background>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#F21D2433" Offset="0"/>
-                <GradientStop Color="#F20E1320" Offset="1"/>
-            </LinearGradientBrush>
-        </Border.Background>
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
+        Topmost="True"
+        Focusable="True"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextHintingMode="Fixed"
+        PreviewKeyDown="MainWindow_PreviewKeyDown"
+        FontFamily="Inter, Segoe UI, Microsoft YaHei UI">
+    <Window.Resources>
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F0FFFFFF"/>
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#B3FFFFFF"/>
+        <SolidColorBrush x:Key="TextTertiaryBrush" Color="#73FFFFFF"/>
+        <SolidColorBrush x:Key="KeyBackgroundBrush" Color="#12FFFFFF"/>
+        <SolidColorBrush x:Key="KeyBorderBrush" Color="#1CFFFFFF"/>
+        <SolidColorBrush x:Key="KeyHoverBrush" Color="#21FFFFFF"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="#8B7CF8"/>
 
-            <Grid Grid.Row="0" MouseLeftButtonDown="Header_MouseLeftButtonDown">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel>
-                    <TextBlock Text="浮光"
-                               Foreground="White"
-                               FontSize="28"
-                               FontWeight="SemiBold"/>
-                    <TextBlock Text="Windows 技术 Spike · V0.0.3"
-                               Margin="0,4,0,0"
-                               Foreground="#AFC2D4"
-                               FontSize="13"/>
-                </StackPanel>
-                <Button Grid.Column="1"
-                        Width="36"
-                        Height="36"
-                        Content="×"
-                        FontSize="20"
-                        Foreground="#D6E2EE"
-                        Background="#18FFFFFF"
-                        BorderThickness="0"
-                        Click="HideButton_Click"/>
-            </Grid>
+        <LinearGradientBrush x:Key="VioletGradient" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#9B8DF9" Offset="0"/>
+            <GradientStop Color="#6245E0" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="CobaltGradient" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#5B8BF7" Offset="0"/>
+            <GradientStop Color="#3460DC" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="IndigoGradient" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#7A89F8" Offset="0"/>
+            <GradientStop Color="#5062DC" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="GrapeGradient" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#B07CF8" Offset="0"/>
+            <GradientStop Color="#7D4FE0" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="OceanGradient" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#5B7CF7" Offset="0"/>
+            <GradientStop Color="#3452DC" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="TealGradient" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#5BB8F7" Offset="0"/>
+            <GradientStop Color="#3090DC" Offset="1"/>
+        </LinearGradientBrush>
 
-            <UniformGrid Grid.Row="1" Columns="3" Margin="0,26,0,22">
-                <Button Margin="0,0,10,0"
-                        Height="112"
-                        Background="#5B5CE2"
-                        Foreground="White"
-                        BorderThickness="0"
-                        Click="ScreenshotButton_Click">
-                    <StackPanel>
-                        <TextBlock Text="截图" FontSize="22" HorizontalAlignment="Center"/>
-                        <TextBlock x:Name="ScreenshotHint" Margin="0,8,0,0" FontSize="12" Opacity="0.75" HorizontalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
-                <Button Margin="5,0"
-                        Height="112"
-                        Background="#1FAD78"
-                        Foreground="White"
-                        BorderThickness="0"
-                        Click="PinClipboardButton_Click">
-                    <StackPanel>
-                        <TextBlock Text="钉住剪贴板" FontSize="22" HorizontalAlignment="Center"/>
-                        <TextBlock x:Name="PinHint" Margin="0,8,0,0" FontSize="12" Opacity="0.75" HorizontalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
-                <Button Margin="10,0,0,0"
-                        Height="112"
-                        Background="#CE6D37"
-                        Foreground="White"
-                        BorderThickness="0"
-                        Click="ShowDesktopButton_Click">
-                    <StackPanel>
-                        <TextBlock Text="回到桌面" FontSize="22" HorizontalAlignment="Center"/>
-                        <TextBlock x:Name="DesktopHint" Margin="0,8,0,0" FontSize="12" Opacity="0.75" HorizontalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
-            </UniformGrid>
+        <Style x:Key="ChromeButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Padding" Value="7"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ChromeBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ChromeBorder" Property="Background" Value="#12FFFFFF"/>
+                                <Setter TargetName="ChromeBorder" Property="BorderBrush" Value="#20FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ChromeBorder" Property="Opacity" Value="0.72"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
-            <Border Grid.Row="2"
-                    Background="#12FFFFFF"
-                    CornerRadius="16"
-                    Padding="18">
-                <Grid>
+        <Style x:Key="ModifierPillStyle" TargetType="Button">
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Margin" Value="5,0,0,0"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="Background" Value="{StaticResource KeyBackgroundBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Pill"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="11"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Pill" Property="Background" Value="#20FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="Tag" Value="Active">
+                                <Setter TargetName="Pill" Property="Background" Value="{StaticResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="EmptyKeyStyle" TargetType="Button">
+            <Setter Property="Width" Value="54"/>
+            <Setter Property="Height" Value="54"/>
+            <Setter Property="Margin" Value="0,0,7,0"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="Background" Value="{StaticResource KeyBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource KeyBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="KeyBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="10">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="KeyBorder" Property="Background" Value="{StaticResource KeyHoverBrush}"/>
+                                <Setter TargetName="KeyBorder" Property="BorderBrush" Value="#33FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="RenderTransform">
+                                    <Setter.Value>
+                                        <ScaleTransform ScaleX="0.95" ScaleY="0.95"/>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="BoundKeyStyle" TargetType="Button">
+            <Setter Property="Width" Value="54"/>
+            <Setter Property="Height" Value="54"/>
+            <Setter Property="Margin" Value="0,0,7,0"/>
+            <Setter Property="BorderBrush" Value="#22FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect BlurRadius="12"
+                                      Direction="270"
+                                      ShadowDepth="4"
+                                      Color="#000000"
+                                      Opacity="0.3"/>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="KeyBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="10">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="RenderTransform">
+                                    <Setter.Value>
+                                        <TranslateTransform Y="-2"/>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter TargetName="KeyBorder" Property="Opacity" Value="0.92"/>
+                                <Setter TargetName="KeyBorder" Property="BorderBrush" Value="#48FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="RenderTransform">
+                                    <Setter.Value>
+                                        <ScaleTransform ScaleX="0.95" ScaleY="0.95"/>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter TargetName="KeyBorder" Property="Opacity" Value="0.84"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="KeyLabelStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#99FFFFFF"/>
+            <Setter Property="FontSize" Value="9"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment" Value="Bottom"/>
+            <Setter Property="Margin" Value="0,0,7,5"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid x:Name="RootGrid" Focusable="True">
+        <Border Width="821"
+                Height="391"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Background="#F70E0E16"
+                BorderBrush="#14FFFFFF"
+                BorderThickness="1"
+                CornerRadius="18"
+                Padding="22,18,22,16"
+                PreviewMouseLeftButtonDown="Panel_PreviewMouseLeftButtonDown">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="28"/>
+                    <RowDefinition Height="15"/>
+                    <RowDefinition Height="1"/>
+                    <RowDefinition Height="14"/>
+                    <RowDefinition Height="237"/>
+                    <RowDefinition Height="13"/>
+                    <RowDefinition Height="1"/>
+                    <RowDefinition Height="12"/>
+                    <RowDefinition Height="12"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="150"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
+
+                    <Border Width="26" Height="26" CornerRadius="7">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#A99BFF" Offset="0"/>
+                                <GradientStop Color="#7258E8" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <svgc:SvgViewbox Width="14"
+                                          Height="14"
+                                          Source="/Assets/Launcher/app-logo.raw"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"/>
+                    </Border>
+
+                    <StackPanel Grid.Column="1"
+                                Orientation="Horizontal"
+                                Margin="9,0,0,0"
+                                VerticalAlignment="Center">
+                        <TextBlock Text="浮光"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Text="· 19 个绑定"
+                                   Margin="7,1,0,0"
+                                   Foreground="{StaticResource TextTertiaryBrush}"
+                                   FontSize="11"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="3"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center">
+                        <TextBlock Text="修饰键"
+                                   Margin="0,0,2,0"
+                                   Foreground="{StaticResource TextTertiaryBrush}"
+                                   FontSize="11"
+                                   VerticalAlignment="Center"/>
+                        <Button Style="{StaticResource ModifierPillStyle}"
+                                Content="Win"
+                                ToolTip="当前版本固定使用 Ctrl + Alt"
+                                Click="ModifierButton_Click"/>
+                        <Button Style="{StaticResource ModifierPillStyle}"
+                                Content="Ctrl + Alt"
+                                Tag="Active"
+                                ToolTip="当前生效的修饰键"
+                                Click="ModifierButton_Click"/>
+                        <Button Style="{StaticResource ModifierPillStyle}"
+                                Content="Alt + Shift"
+                                ToolTip="当前版本固定使用 Ctrl + Alt"
+                                Click="ModifierButton_Click"/>
+                    </StackPanel>
+
+                    <Button Grid.Column="4"
+                            Margin="13,0,0,0"
+                            Style="{StaticResource ChromeButtonStyle}"
+                            ToolTip="搜索绑定"
+                            Click="SearchButton_Click">
+                        <svgc:SvgViewbox Source="/Assets/Launcher/search.raw"/>
+                    </Button>
+                    <Button Grid.Column="5"
+                            Margin="5,0,0,0"
+                            Style="{StaticResource ChromeButtonStyle}"
+                            ToolTip="查看快捷键设置"
+                            Click="SettingsButton_Click">
+                        <svgc:SvgViewbox Source="/Assets/Launcher/settings.raw"/>
+                    </Button>
+                </Grid>
+
+                <Border Grid.Row="2" Background="#14FFFFFF"/>
+
+                <Grid Grid.Row="4">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="54"/>
+                        <RowDefinition Height="7"/>
+                        <RowDefinition Height="54"/>
+                        <RowDefinition Height="7"/>
+                        <RowDefinition Height="54"/>
+                        <RowDefinition Height="7"/>
+                        <RowDefinition Height="54"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Text="打开浮光面板" Foreground="#DDE8F2" VerticalAlignment="Center"/>
-                    <TextBox x:Name="PanelShortcutTextBox" Grid.Row="0" Grid.Column="1" Margin="16,4" Padding="10,7" Background="#E8EEF5" BorderThickness="0"/>
-                    <TextBlock Grid.Row="1" Text="区域截图" Foreground="#DDE8F2" VerticalAlignment="Center"/>
-                    <TextBox x:Name="ScreenshotShortcutTextBox" Grid.Row="1" Grid.Column="1" Margin="16,4" Padding="10,7" Background="#E8EEF5" BorderThickness="0"/>
-                    <TextBlock Grid.Row="2" Text="钉住剪贴板" Foreground="#DDE8F2" VerticalAlignment="Center"/>
-                    <TextBox x:Name="PinShortcutTextBox" Grid.Row="2" Grid.Column="1" Margin="16,4" Padding="10,7" Background="#E8EEF5" BorderThickness="0"/>
-                    <TextBlock Grid.Row="3" Text="回到桌面" Foreground="#DDE8F2" VerticalAlignment="Center"/>
-                    <TextBox x:Name="DesktopShortcutTextBox" Grid.Row="3" Grid.Column="1" Margin="16,4" Padding="10,7" Background="#E8EEF5" BorderThickness="0"/>
-                </Grid>
-            </Border>
+                    <StackPanel Grid.Row="0" Orientation="Horizontal">
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="1" Tag="1" ToolTip="未绑定" Click="KeyButton_Click"/>
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="2" Tag="2" ToolTip="未绑定" Click="KeyButton_Click"/>
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="3" Tag="3" ToolTip="未绑定" Click="KeyButton_Click"/>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource VioletGradient}" Tag="4" ToolTip="已绑定" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-06.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="4" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="5" Tag="5" ToolTip="未绑定" Click="KeyButton_Click"/>
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="6" Tag="6" ToolTip="未绑定" Click="KeyButton_Click"/>
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="7" Tag="7" ToolTip="未绑定" Click="KeyButton_Click"/>
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="8" Tag="8" ToolTip="未绑定" Click="KeyButton_Click"/>
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="9" Tag="9" ToolTip="未绑定" Click="KeyButton_Click"/>
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="0" Tag="0" ToolTip="未绑定" Click="KeyButton_Click"/>
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="-" Tag="-" ToolTip="未绑定" Click="KeyButton_Click"/>
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="=" Tag="=" ToolTip="未绑定" Click="KeyButton_Click" Margin="0"/>
+                    </StackPanel>
 
-            <Grid Grid.Row="3" Margin="0,18,0,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel>
+                    <StackPanel Grid.Row="2" Margin="14,0,0,0" Orientation="Horizontal">
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="Q" Tag="Q" ToolTip="未绑定" Click="KeyButton_Click"/>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource CobaltGradient}" Tag="W" ToolTip="已绑定" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-02.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="W" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource IndigoGradient}" Tag="E" ToolTip="已绑定" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-03.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="E" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="R" Tag="R" ToolTip="未绑定" Click="KeyButton_Click"/>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource OceanGradient}" Tag="T" ToolTip="已绑定" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-04.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="T" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource IndigoGradient}" Tag="Y" ToolTip="已绑定" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-05.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="Y" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource TealGradient}" Tag="U" ToolTip="已绑定" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-06.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="U" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="I" Tag="I" ToolTip="未绑定" Click="KeyButton_Click"/>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource GrapeGradient}" Tag="O" ToolTip="已绑定" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-07.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="O" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource GrapeGradient}" Tag="P" ToolTip="钉住剪贴板（Ctrl + Alt + P）" Click="KeyButton_Click" Margin="0">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-11.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="P" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="4" Margin="28,0,0,0" Orientation="Horizontal">
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource IndigoGradient}" Tag="A" ToolTip="已绑定" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-08.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="A" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource TealGradient}" Tag="S" ToolTip="区域截图（Ctrl + Alt + S）" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-01.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="S" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource VioletGradient}" Tag="D" ToolTip="回到桌面（Ctrl + Alt + D）" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-10.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="D" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource GrapeGradient}" Tag="F" ToolTip="已绑定" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-11.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="F" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource CobaltGradient}" Tag="G" ToolTip="已绑定" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-12.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="G" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource TealGradient}" Tag="H" ToolTip="已绑定" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-06.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="H" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="J" Tag="J" ToolTip="未绑定" Click="KeyButton_Click"/>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource GrapeGradient}" Tag="K" ToolTip="已绑定" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-13.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="K" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="L" Tag="L" ToolTip="未绑定" Click="KeyButton_Click" Margin="0"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="6" Margin="52,0,0,0" Orientation="Horizontal">
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="Z" Tag="Z" ToolTip="未绑定" Click="KeyButton_Click"/>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource GrapeGradient}" Tag="X" ToolTip="已绑定" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-14.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="X" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource OceanGradient}" Tag="C" ToolTip="已绑定" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-15.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="C" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource VioletGradient}" Tag="V" ToolTip="已绑定" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-16.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="V" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource BoundKeyStyle}" Background="{StaticResource IndigoGradient}" Tag="B" ToolTip="已绑定" Click="KeyButton_Click">
+                            <Grid><svgc:SvgViewbox Width="22" Height="22" Source="/Assets/Launcher/bound-15.svg" HorizontalAlignment="Center" VerticalAlignment="Center"/><TextBlock Text="B" Style="{StaticResource KeyLabelStyle}"/></Grid>
+                        </Button>
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="N" Tag="N" ToolTip="未绑定" Click="KeyButton_Click"/>
+                        <Button Style="{StaticResource EmptyKeyStyle}" Content="M" Tag="M" ToolTip="未绑定" Click="KeyButton_Click" Margin="0"/>
+                    </StackPanel>
+                </Grid>
+
+                <Border Grid.Row="6" Background="#14FFFFFF"/>
+
+                <Grid Grid.Row="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="VER. 0.0.4"
+                               Foreground="{StaticResource TextTertiaryBrush}"
+                               FontSize="10"
+                               VerticalAlignment="Center"/>
                     <TextBlock x:Name="StatusText"
-                               Foreground="#9EB3C6"
-                               FontSize="12"
-                               TextWrapping="Wrap"/>
-                    <TextBlock Text="格式：Ctrl+Shift+A。关闭面板后应用继续在托盘运行。"
-                               Margin="0,5,0,0"
-                               Foreground="#71879B"
-                               FontSize="11"/>
-                </StackPanel>
-                <Button Grid.Column="1"
-                        Width="112"
-                        Height="38"
-                        Content="保存快捷键"
-                        Foreground="White"
-                        Background="#3A7AFE"
-                        BorderThickness="0"
-                        Click="SaveShortcutsButton_Click"/>
+                               Grid.Column="1"
+                               Margin="14,0"
+                               Foreground="{StaticResource TextTertiaryBrush}"
+                               FontSize="10"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="2"
+                               Text="点击键位执行或查看绑定"
+                               Foreground="{StaticResource TextTertiaryBrush}"
+                               FontSize="10"
+                               VerticalAlignment="Center"/>
+                </Grid>
             </Grid>
-        </Grid>
-    </Border>
+        </Border>
+    </Grid>
 </Window>

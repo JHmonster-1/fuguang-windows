@@ -12,6 +12,9 @@ public sealed class HotkeyService : IDisposable
     public const int ScreenshotId = 1002;
     public const int PinClipboardId = 1003;
     public const int ShowDesktopId = 1004;
+    public const int PanelScreenshotId = 1102;
+    public const int PanelPinClipboardId = 1103;
+    public const int PanelShowDesktopId = 1104;
 
     private const int WmHotkey = 0x0312;
     private const uint ModAlt = 0x0001;
@@ -22,7 +25,8 @@ public sealed class HotkeyService : IDisposable
 
     private readonly IntPtr _windowHandle;
     private readonly HwndSource _source;
-    private readonly HashSet<int> _registeredIds = [];
+    private readonly HashSet<int> _configuredIds = [];
+    private readonly HashSet<int> _panelKeyIds = [];
 
     public HotkeyService(Window window)
     {
@@ -36,13 +40,25 @@ public sealed class HotkeyService : IDisposable
 
     public IReadOnlyList<string> RegisterAll(ShortcutSettings shortcuts)
     {
-        UnregisterAll();
+        UnregisterConfigured();
         var errors = new List<string>();
 
-        Register(OpenPanelId, "打开面板", shortcuts.OpenPanel, errors);
-        Register(ScreenshotId, "区域截图", shortcuts.Screenshot, errors);
-        Register(PinClipboardId, "钉住剪贴板", shortcuts.PinClipboard, errors);
-        Register(ShowDesktopId, "回到桌面", shortcuts.ShowDesktop, errors);
+        Register(OpenPanelId, "打开面板", shortcuts.OpenPanel, errors, _configuredIds);
+        Register(ScreenshotId, "区域截图", shortcuts.Screenshot, errors, _configuredIds);
+        Register(PinClipboardId, "钉住剪贴板", shortcuts.PinClipboard, errors, _configuredIds);
+        Register(ShowDesktopId, "回到桌面", shortcuts.ShowDesktop, errors, _configuredIds);
+
+        return errors;
+    }
+
+    public IReadOnlyList<string> RegisterPanelKeys()
+    {
+        UnregisterPanelKeys();
+        var errors = new List<string>();
+
+        RegisterPlainKey(PanelScreenshotId, "截图键 S", Key.S, errors);
+        RegisterPlainKey(PanelShowDesktopId, "桌面键 D", Key.D, errors);
+        RegisterPlainKey(PanelPinClipboardId, "钉图键 P", Key.P, errors);
 
         return errors;
     }
@@ -106,7 +122,12 @@ public sealed class HotkeyService : IDisposable
         }
     }
 
-    private void Register(int id, string actionName, string shortcut, ICollection<string> errors)
+    private void Register(
+        int id,
+        string actionName,
+        string shortcut,
+        ICollection<string> errors,
+        ISet<int> registeredIds)
     {
         if (!TryParse(shortcut, out var modifiers, out var virtualKey, out var parseError))
         {
@@ -120,7 +141,23 @@ public sealed class HotkeyService : IDisposable
             return;
         }
 
-        _registeredIds.Add(id);
+        registeredIds.Add(id);
+    }
+
+    private void RegisterPlainKey(
+        int id,
+        string actionName,
+        Key key,
+        ICollection<string> errors)
+    {
+        var virtualKey = (uint)KeyInterop.VirtualKeyFromKey(key);
+        if (!RegisterHotKey(_windowHandle, id, ModNoRepeat, virtualKey))
+        {
+            errors.Add($"{actionName}：单键已被占用或系统拒绝注册。");
+            return;
+        }
+
+        _panelKeyIds.Add(id);
     }
 
     private IntPtr WindowMessageHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -135,14 +172,30 @@ public sealed class HotkeyService : IDisposable
         return IntPtr.Zero;
     }
 
-    private void UnregisterAll()
+    private void UnregisterConfigured()
     {
-        foreach (var id in _registeredIds)
+        foreach (var id in _configuredIds)
         {
             UnregisterHotKey(_windowHandle, id);
         }
 
-        _registeredIds.Clear();
+        _configuredIds.Clear();
+    }
+
+    public void UnregisterPanelKeys()
+    {
+        foreach (var id in _panelKeyIds)
+        {
+            UnregisterHotKey(_windowHandle, id);
+        }
+
+        _panelKeyIds.Clear();
+    }
+
+    private void UnregisterAll()
+    {
+        UnregisterConfigured();
+        UnregisterPanelKeys();
     }
 
     public void Dispose()

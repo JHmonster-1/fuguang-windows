@@ -15,9 +15,9 @@ public sealed class ScreenshotSettings
 public sealed class ShortcutSettings
 {
     public string OpenPanel { get; set; } = "Ctrl+Shift+Space";
-    public string Screenshot { get; set; } = "Ctrl+Shift+A";
-    public string PinClipboard { get; set; } = "Ctrl+Shift+P";
-    public string ShowDesktop { get; set; } = "Ctrl+Shift+D";
+    public string Screenshot { get; set; } = "Ctrl+Alt+S";
+    public string PinClipboard { get; set; } = "Ctrl+Alt+P";
+    public string ShowDesktop { get; set; } = "Ctrl+Alt+D";
 
     public ShortcutSettings Clone()
     {
