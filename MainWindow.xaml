@@ -39,7 +39,7 @@
                                Foreground="White"
                                FontSize="28"
                                FontWeight="SemiBold"/>
-                    <TextBlock Text="Windows 技术 Spike · V0.0.1"
+                    <TextBlock Text="Windows 技术 Spike · V0.0.3"
                                Margin="0,4,0,0"
                                Foreground="#AFC2D4"
                                FontSize="13"/>

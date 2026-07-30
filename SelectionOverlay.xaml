@@ -8,7 +8,8 @@
         ShowInTaskbar="False"
         Topmost="True"
         Cursor="Cross"
-        PreviewKeyDown="Window_KeyDown">
+        PreviewKeyDown="Window_KeyDown"
+        PreviewMouseWheel="Window_PreviewMouseWheel">
     <Window.Resources>
         <Style x:Key="ToolbarButtonStyle" TargetType="Button">
             <Setter Property="Foreground" Value="#F7FAFF"/>
@@ -88,6 +89,30 @@
                                       Opacity="0"/>
                 </Border.Effect>
             </Border>
+
+            <Canvas x:Name="AnnotationCanvas"
+                    IsHitTestVisible="False"/>
+
+            <TextBox x:Name="TextEditor"
+                     Visibility="Collapsed"
+                     AcceptsReturn="True"
+                     AcceptsTab="False"
+                     TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Disabled"
+                     HorizontalScrollBarVisibility="Disabled"
+                     Padding="5,3"
+                     BorderBrush="#FFFF3B30"
+                     BorderThickness="1"
+                     Background="Transparent"
+                     Foreground="#FFFF3B30"
+                     FontFamily="Microsoft YaHei UI"
+                     FontSize="14"
+                     CaretBrush="#FFFF3B30"
+                     TextChanged="TextEditor_TextChanged"/>
+
+            <Canvas x:Name="RectangleAnnotationHandles"
+                    Visibility="Collapsed"
+                    IsHitTestVisible="False"/>
 
             <Canvas x:Name="SelectionHandles"
                     Visibility="Collapsed"
@@ -267,6 +292,339 @@
                 </Border>
             </Popup>
 
+            <Border x:Name="RectangleStylePanel"
+                    Visibility="Collapsed"
+                    Padding="10,8"
+                    CornerRadius="10"
+                    Background="#F21B2230"
+                    BorderBrush="#334D5C75"
+                    BorderThickness="1"
+                    Cursor="Arrow">
+                <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Disabled"
+                              MaxWidth="980">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="AnnotationStyleTitle"
+                                   Text="矩形"
+                                   Margin="2,0,10,0"
+                                   VerticalAlignment="Center"
+                                   Foreground="White"
+                                   FontWeight="SemiBold"/>
+                        <TextBlock Text="线条"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FFB8C4D8"/>
+                        <Button Content="1"
+                                Tag="1"
+                                Margin="5,0,0,0"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Click="RectangleStrokePreset_Click"/>
+                        <Button Content="2"
+                                Tag="2"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Click="RectangleStrokePreset_Click"/>
+                        <Button Content="4"
+                                Tag="4"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Click="RectangleStrokePreset_Click"/>
+                        <Button Content="8"
+                                Tag="8"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Click="RectangleStrokePreset_Click"/>
+                        <TextBlock x:Name="RectangleStrokeWidthText"
+                                   Text="2 像素"
+                                   Width="54"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FF8DB9FF"/>
+                        <Border Width="1" Margin="6,4" Background="#334D5C75"/>
+                        <TextBlock Text="框线"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FFB8C4D8"/>
+                        <ComboBox x:Name="RectangleStrokeColorComboBox"
+                                  Width="72"
+                                  Height="30"
+                                  Margin="6,0,0,0"
+                                  SelectedIndex="0"
+                                  SelectionChanged="RectangleStrokeColorComboBox_SelectionChanged">
+                            <ComboBoxItem Content="红" Tag="#FFFF3B30"/>
+                            <ComboBoxItem Content="橙" Tag="#FFFF9500"/>
+                            <ComboBoxItem Content="黄" Tag="#FFFFCC00"/>
+                            <ComboBoxItem Content="绿" Tag="#FF34C759"/>
+                            <ComboBoxItem Content="蓝" Tag="#FF007AFF"/>
+                            <ComboBoxItem Content="紫" Tag="#FFAF52DE"/>
+                            <ComboBoxItem Content="黑" Tag="#FF111111"/>
+                            <ComboBoxItem Content="白" Tag="#FFFFFFFF"/>
+                        </ComboBox>
+                        <Button Content="自定义"
+                                Margin="5,0,0,0"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Click="RectangleCustomStrokeColor_Click"/>
+                        <Border x:Name="RectangleStrokeColorPreview"
+                                Width="18"
+                                Height="18"
+                                Margin="3,0,0,0"
+                                CornerRadius="4"
+                                Background="#FFFF3B30"
+                                BorderBrush="#66FFFFFF"
+                                BorderThickness="1"/>
+                        <Border Width="1" Margin="6,4" Background="#334D5C75"/>
+                        <TextBlock Text="填充"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FFB8C4D8"/>
+                        <ComboBox x:Name="RectangleFillColorComboBox"
+                                  Width="72"
+                                  Height="30"
+                                  Margin="6,0,0,0"
+                                  SelectedIndex="0"
+                                  SelectionChanged="RectangleFillColorComboBox_SelectionChanged">
+                            <ComboBoxItem Content="红" Tag="#FFFF3B30"/>
+                            <ComboBoxItem Content="橙" Tag="#FFFF9500"/>
+                            <ComboBoxItem Content="黄" Tag="#FFFFCC00"/>
+                            <ComboBoxItem Content="绿" Tag="#FF34C759"/>
+                            <ComboBoxItem Content="蓝" Tag="#FF007AFF"/>
+                            <ComboBoxItem Content="紫" Tag="#FFAF52DE"/>
+                            <ComboBoxItem Content="黑" Tag="#FF111111"/>
+                            <ComboBoxItem Content="白" Tag="#FFFFFFFF"/>
+                        </ComboBox>
+                        <Button Content="自定义"
+                                Margin="5,0,0,0"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Click="RectangleCustomFillColor_Click"/>
+                        <Border x:Name="RectangleFillColorPreview"
+                                Width="18"
+                                Height="18"
+                                Margin="3,0,0,0"
+                                CornerRadius="4"
+                                Background="#FFFF3B30"
+                                BorderBrush="#66FFFFFF"
+                                BorderThickness="1"/>
+                        <Border Width="1" Margin="6,4" Background="#334D5C75"/>
+                        <TextBlock Text="透明度"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FFB8C4D8"/>
+                        <Slider x:Name="RectangleFillTransparencySlider"
+                                Width="104"
+                                Margin="7,0,4,0"
+                                Minimum="0"
+                                Maximum="100"
+                                Value="100"
+                                TickFrequency="1"
+                                IsSnapToTickEnabled="True"
+                                ValueChanged="RectangleFillTransparencySlider_ValueChanged"/>
+                        <TextBlock x:Name="RectangleFillTransparencyText"
+                                   Text="100%"
+                                   Width="42"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FF8DB9FF"/>
+                        <TextBlock Text="滚轮调线条 · Ctrl+滚轮调透明度"
+                                   Margin="8,0,2,0"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FF8A96AA"
+                                   FontSize="11"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <Border x:Name="ArrowStylePanel"
+                    Visibility="Collapsed"
+                    Padding="10,8"
+                    CornerRadius="10"
+                    Background="#F21B2230"
+                    BorderBrush="#334D5C75"
+                    BorderThickness="1"
+                    Cursor="Arrow">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="箭头"
+                               Margin="2,0,10,0"
+                               VerticalAlignment="Center"
+                               Foreground="White"
+                               FontWeight="SemiBold"/>
+                    <TextBlock Text="粗细"
+                               VerticalAlignment="Center"
+                               Foreground="#FFB8C4D8"/>
+                    <Button Content="1"
+                            Tag="1"
+                            Margin="5,0,0,0"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="ArrowStrokePreset_Click"/>
+                    <Button Content="2"
+                            Tag="2"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="ArrowStrokePreset_Click"/>
+                    <Button Content="4"
+                            Tag="4"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="ArrowStrokePreset_Click"/>
+                    <Button Content="8"
+                            Tag="8"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="ArrowStrokePreset_Click"/>
+                    <TextBlock x:Name="ArrowStrokeWidthText"
+                               Text="4 像素"
+                               Width="54"
+                               VerticalAlignment="Center"
+                               Foreground="#FF8DB9FF"/>
+                    <Border Width="1" Margin="6,4" Background="#334D5C75"/>
+                    <TextBlock Text="类型"
+                               VerticalAlignment="Center"
+                               Foreground="#FFB8C4D8"/>
+                    <ComboBox x:Name="ArrowTypeComboBox"
+                              Width="104"
+                              Height="30"
+                              Margin="6,0,0,0"
+                              SelectedIndex="0"
+                              SelectionChanged="ArrowTypeComboBox_SelectionChanged">
+                        <ComboBoxItem Content="单向箭头" Tag="Single"/>
+                        <ComboBoxItem Content="双向箭头" Tag="Double"/>
+                        <ComboBoxItem Content="线条" Tag="Line"/>
+                    </ComboBox>
+                    <Border Width="1" Margin="6,4" Background="#334D5C75"/>
+                    <TextBlock Text="主题色"
+                               VerticalAlignment="Center"
+                               Foreground="#FFB8C4D8"/>
+                    <ComboBox x:Name="ArrowColorComboBox"
+                              Width="72"
+                              Height="30"
+                              Margin="6,0,0,0"
+                              SelectedIndex="0"
+                              SelectionChanged="ArrowColorComboBox_SelectionChanged">
+                        <ComboBoxItem Content="红" Tag="#FFFF3B30"/>
+                        <ComboBoxItem Content="橙" Tag="#FFFF9500"/>
+                        <ComboBoxItem Content="黄" Tag="#FFFFCC00"/>
+                        <ComboBoxItem Content="绿" Tag="#FF34C759"/>
+                        <ComboBoxItem Content="蓝" Tag="#FF007AFF"/>
+                        <ComboBoxItem Content="紫" Tag="#FFAF52DE"/>
+                        <ComboBoxItem Content="黑" Tag="#FF111111"/>
+                        <ComboBoxItem Content="白" Tag="#FFFFFFFF"/>
+                    </ComboBox>
+                    <Button Content="自定义"
+                            Margin="5,0,0,0"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="ArrowCustomColor_Click"/>
+                    <Border x:Name="ArrowColorPreview"
+                            Width="18"
+                            Height="18"
+                            Margin="3,0,0,0"
+                            CornerRadius="4"
+                            Background="#FFFF3B30"
+                            BorderBrush="#66FFFFFF"
+                            BorderThickness="1"/>
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="TextStylePanel"
+                    Visibility="Collapsed"
+                    Padding="10,8"
+                    CornerRadius="10"
+                    Background="#F21B2230"
+                    BorderBrush="#334D5C75"
+                    BorderThickness="1"
+                    Cursor="Arrow">
+                <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Disabled"
+                              MaxWidth="980">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="文案"
+                                   Margin="2,0,10,0"
+                                   VerticalAlignment="Center"
+                                   Foreground="White"
+                                   FontWeight="SemiBold"/>
+                        <TextBlock Text="字号"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FFB8C4D8"/>
+                        <Button Content="12" Tag="12" Margin="5,0,0,0" Style="{StaticResource ToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
+                        <Button Content="14" Tag="14" Style="{StaticResource ToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
+                        <Button Content="16" Tag="16" Style="{StaticResource ToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
+                        <Button Content="20" Tag="20" Style="{StaticResource ToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
+                        <Button Content="24" Tag="24" Style="{StaticResource ToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
+                        <Button Content="32" Tag="32" Style="{StaticResource ToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
+                        <Button Content="48" Tag="48" Style="{StaticResource ToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
+                        <Button Content="64" Tag="64" Style="{StaticResource ToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
+                        <TextBlock x:Name="TextFontSizeText"
+                                   Text="14 像素"
+                                   Width="58"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FF8DB9FF"/>
+                        <Border Width="1" Margin="6,4" Background="#334D5C75"/>
+                        <TextBlock Text="文字"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FFB8C4D8"/>
+                        <ComboBox x:Name="TextColorComboBox"
+                                  Width="72"
+                                  Height="30"
+                                  Margin="6,0,0,0"
+                                  SelectedIndex="0"
+                                  SelectionChanged="TextColorComboBox_SelectionChanged">
+                            <ComboBoxItem Content="红" Tag="#FFFF3B30"/>
+                            <ComboBoxItem Content="橙" Tag="#FFFF9500"/>
+                            <ComboBoxItem Content="黄" Tag="#FFFFCC00"/>
+                            <ComboBoxItem Content="绿" Tag="#FF34C759"/>
+                            <ComboBoxItem Content="蓝" Tag="#FF007AFF"/>
+                            <ComboBoxItem Content="紫" Tag="#FFAF52DE"/>
+                            <ComboBoxItem Content="黑" Tag="#FF111111"/>
+                            <ComboBoxItem Content="白" Tag="#FFFFFFFF"/>
+                        </ComboBox>
+                        <Button Content="自定义"
+                                Margin="5,0,0,0"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Click="TextCustomColor_Click"/>
+                        <Border x:Name="TextColorPreview"
+                                Width="18"
+                                Height="18"
+                                Margin="3,0,0,0"
+                                CornerRadius="4"
+                                Background="#FFFF3B30"
+                                BorderBrush="#66FFFFFF"
+                                BorderThickness="1"/>
+                        <Border Width="1" Margin="6,4" Background="#334D5C75"/>
+                        <TextBlock Text="填充"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FFB8C4D8"/>
+                        <ComboBox x:Name="TextFillColorComboBox"
+                                  Width="72"
+                                  Height="30"
+                                  Margin="6,0,0,0"
+                                  SelectedIndex="0"
+                                  SelectionChanged="TextFillColorComboBox_SelectionChanged">
+                            <ComboBoxItem Content="透明" Tag="#00000000"/>
+                            <ComboBoxItem Content="红" Tag="#FFFF3B30"/>
+                            <ComboBoxItem Content="橙" Tag="#FFFF9500"/>
+                            <ComboBoxItem Content="黄" Tag="#FFFFCC00"/>
+                            <ComboBoxItem Content="绿" Tag="#FF34C759"/>
+                            <ComboBoxItem Content="蓝" Tag="#FF007AFF"/>
+                            <ComboBoxItem Content="紫" Tag="#FFAF52DE"/>
+                            <ComboBoxItem Content="黑" Tag="#FF111111"/>
+                            <ComboBoxItem Content="白" Tag="#FFFFFFFF"/>
+                        </ComboBox>
+                        <Border x:Name="TextFillColorPreview"
+                                Width="18"
+                                Height="18"
+                                Margin="3,0,0,0"
+                                CornerRadius="4"
+                                Background="Transparent"
+                                BorderBrush="#66FFFFFF"
+                                BorderThickness="1"/>
+                        <Border Width="1" Margin="6,4" Background="#334D5C75"/>
+                        <TextBlock Text="透明度"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FFB8C4D8"/>
+                        <Slider x:Name="TextFillTransparencySlider"
+                                Width="104"
+                                Margin="7,0,4,0"
+                                Minimum="0"
+                                Maximum="100"
+                                Value="100"
+                                TickFrequency="1"
+                                IsSnapToTickEnabled="True"
+                                ValueChanged="TextFillTransparencySlider_ValueChanged"/>
+                        <TextBlock x:Name="TextFillTransparencyText"
+                                   Text="100%"
+                                   Width="42"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FF8DB9FF"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
             <Border x:Name="BottomToolbar"
                     Visibility="Collapsed"
                     Padding="7"
@@ -283,17 +641,43 @@
                         <Button Content="移动" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
                         <Button Content="备注" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
                         <Button Content="步骤" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
-                        <Button Content="矩形" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
-                        <Button Content="圆形" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
-                        <Button Content="箭头" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
-                        <Button Content="文案" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
+                        <Button x:Name="RectangleButton"
+                                Content="矩形"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Click="RectangleButton_Click"
+                                ToolTip="创建矩形标注"/>
+                        <Button x:Name="EllipseButton"
+                                Content="圆形"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Click="EllipseButton_Click"
+                                ToolTip="创建圆形或椭圆标注"/>
+                        <Button x:Name="ArrowButton"
+                                Content="箭头"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Click="ArrowButton_Click"
+                                ToolTip="创建单向或双向箭头标注"/>
+                        <Button x:Name="TextButton"
+                                Content="文案"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Click="TextButton_Click"
+                                ToolTip="创建多行文案标注"/>
                         <Button Content="高亮" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
                         <Button Content="马赛克" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
                         <Button Content="画笔" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
                         <Button Content="水印" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
                         <Button Content="全局设置" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
-                        <Button Content="撤销" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="暂无可撤销操作"/>
-                        <Button Content="重做" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="暂无可重做操作"/>
+                        <Button x:Name="UndoButton"
+                                Content="撤销"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                IsEnabled="False"
+                                Click="UndoButton_Click"
+                                ToolTip="撤销最近一次标注操作"/>
+                        <Button x:Name="RedoButton"
+                                Content="重做"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                IsEnabled="False"
+                                Click="RedoButton_Click"
+                                ToolTip="重做最近一次已撤销操作"/>
                         <Button Content="识字" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
                         <Button Content="翻译" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
                         <Button Content="长截图" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
