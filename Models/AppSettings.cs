@@ -25,8 +25,11 @@ public sealed class FunctionBindingSettings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ScreenshotKey { get; set; }
 
-    public string PinClipboardKey { get; set; } = "P";
-    public string ShowDesktopKey { get; set; } = "D";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PinClipboardKey { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ShowDesktopKey { get; set; }
 }
 
 public sealed class FunctionKeyBinding
@@ -39,6 +42,8 @@ public sealed class FunctionKeyBinding
 public static class FunctionIds
 {
     public const string Screenshot = "Screenshot";
+    public const string PinClipboard = "PinClipboard";
+    public const string ShowDesktop = "ShowDesktop";
 }
 
 public static class BindingColorThemes

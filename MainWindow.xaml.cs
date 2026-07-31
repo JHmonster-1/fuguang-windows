@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -28,6 +29,7 @@ public partial class MainWindow : Window
     private readonly SettingsService _settingsService = new();
     private readonly AppSettings _settings;
     private readonly bool _diagnosticsMode;
+    private readonly DispatcherTimer _outsideClickMonitor;
     private HotkeyService? _hotkeyService;
     private Forms.NotifyIcon? _trayIcon;
     private bool _allowClose;
@@ -35,6 +37,7 @@ public partial class MainWindow : Window
     private bool _isBindingPopupOpen;
     private bool _isEditingBinding;
     private string? _selectedBindingKey;
+    private string _selectedFunctionId = FunctionIds.Screenshot;
     private string _selectedColorTheme = BindingColorThemes.Violet;
     private DateTime _suppressAutoHideUntilUtc;
 
@@ -42,6 +45,14 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _diagnosticsMode = diagnosticsMode;
+        _outsideClickMonitor = new DispatcherTimer(
+            TimeSpan.FromMilliseconds(80),
+            DispatcherPriority.Background,
+            OutsideClickMonitor_Tick,
+            Dispatcher)
+        {
+            IsEnabled = false
+        };
         if (_diagnosticsMode)
         {
             ShowInTaskbar = true;
@@ -75,15 +86,61 @@ public partial class MainWindow : Window
     private void MainWindow_Deactivated(object? sender, EventArgs e)
     {
         DiagnosticLog.Write($"主窗口 Deactivated，诊断模式：{_diagnosticsMode}，截图中：{_isSelectingScreenshot}。");
-        if (!_diagnosticsMode
-            && !_isSelectingScreenshot
-            && !_isBindingPopupOpen
-            && DateTime.UtcNow >= _suppressAutoHideUntilUtc)
+        if (_isSelectingScreenshot
+            || DateTime.UtcNow < _suppressAutoHideUntilUtc)
         {
-            _hotkeyService?.UnregisterPanelKeys();
-            Hide();
-            DiagnosticLog.Write("主窗口因失焦隐藏。");
+            return;
         }
+
+        Dispatcher.BeginInvoke(
+            () =>
+            {
+                var hasOpenPopup = UnboundBindingPopup.IsOpen
+                    || ToolSettingsPopup.IsOpen
+                    || BoundBindingPopup.IsOpen;
+                if (IsActive || _isSelectingScreenshot || hasOpenPopup)
+                {
+                    return;
+                }
+
+                _hotkeyService?.UnregisterPanelKeys();
+                Hide();
+                DiagnosticLog.Write("主窗口因失焦隐藏。");
+            },
+            DispatcherPriority.Background);
+    }
+
+    private void OutsideClickMonitor_Tick(object? sender, EventArgs e)
+    {
+        if (!IsVisible
+            || _isSelectingScreenshot
+            || DateTime.UtcNow < _suppressAutoHideUntilUtc)
+        {
+            return;
+        }
+
+        var hasOpenPopup = UnboundBindingPopup.IsOpen
+            || ToolSettingsPopup.IsOpen
+            || BoundBindingPopup.IsOpen;
+        if (hasOpenPopup)
+        {
+            return;
+        }
+
+        var windowHandle = new WindowInteropHelper(this).Handle;
+        var foregroundWindow = GetForegroundWindow();
+        if (windowHandle == IntPtr.Zero
+            || foregroundWindow == IntPtr.Zero
+            || foregroundWindow == windowHandle)
+        {
+            return;
+        }
+
+        _hotkeyService?.UnregisterPanelKeys();
+        _outsideClickMonitor.Stop();
+        Hide();
+        DiagnosticLog.Write(
+            $"主窗口因外部窗口获得焦点隐藏，前台窗口句柄：{foregroundWindow}。");
     }
 
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
@@ -105,29 +162,15 @@ public partial class MainWindow : Window
     {
         Dispatcher.InvokeAsync(async () =>
         {
-            if (HotkeyService.IsScreenshotHotkey(hotkeyId))
+            if (_hotkeyService?.TryGetFunctionId(hotkeyId, out var functionId) == true)
             {
-                await BeginScreenshotAsync();
+                await ExecuteFunctionAsync(functionId);
                 return;
             }
 
-            switch (hotkeyId)
+            if (hotkeyId == HotkeyService.OpenPanelId)
             {
-                case HotkeyService.OpenPanelId:
-                    ShowPanel();
-                    break;
-                case HotkeyService.PinClipboardId:
-                    PinClipboardContent();
-                    break;
-                case HotkeyService.PanelPinClipboardId:
-                    _hotkeyService?.UnregisterPanelKeys();
-                    Hide();
-                    PinClipboardContent();
-                    break;
-                case HotkeyService.ShowDesktopId:
-                case HotkeyService.PanelShowDesktopId:
-                    await ShowDesktopAsync();
-                    break;
+                ShowPanel();
             }
         });
     }
@@ -167,8 +210,9 @@ public partial class MainWindow : Window
         Topmost = false;
         Topmost = true;
         Focus();
-        var screenshotKeys = GetScreenshotKeys();
-        var panelKeyErrors = _hotkeyService?.RegisterPanelKeys(screenshotKeys) ?? [];
+        _outsideClickMonitor.Start();
+        var bindings = GetFunctionBindings();
+        var panelKeyErrors = _hotkeyService?.RegisterPanelKeys(bindings) ?? [];
         if (panelKeyErrors.Count > 0)
         {
             StatusText.Text = "面板单键注册失败：" + string.Join("；", panelKeyErrors);
@@ -177,7 +221,7 @@ public partial class MainWindow : Window
         else
         {
             DiagnosticLog.Write(
-                $"面板单键 {string.Join(" / ", screenshotKeys)} / D / P 注册成功。");
+                $"面板单键 {string.Join(" / ", bindings.Select(binding => binding.Key))} 注册成功。");
         }
         Dispatcher.BeginInvoke(
             () => Keyboard.Focus(RootGrid),
@@ -303,42 +347,64 @@ public partial class MainWindow : Window
         }
     }
 
+    private async Task ExecuteFunctionAsync(string functionId)
+    {
+        switch (functionId)
+        {
+            case FunctionIds.PinClipboard:
+                _hotkeyService?.UnregisterPanelKeys();
+                Hide();
+                PinClipboardContent();
+                break;
+            case FunctionIds.ShowDesktop:
+                await ShowDesktopAsync();
+                break;
+            default:
+                await BeginScreenshotAsync();
+                break;
+        }
+    }
+
     private void ApplyLauncherBindings()
     {
         var modifier = NormalizeLauncherModifier(_settings.Shortcuts.LauncherModifier);
         var changed = NormalizeFunctionBindings();
-        var screenshotKeys = GetScreenshotKeys();
         changed |= SetShortcutIfDifferent(
             _settings.Shortcuts.LauncherModifier,
             modifier,
             value => _settings.Shortcuts.LauncherModifier = value);
 
-        var primaryScreenshotShortcut = screenshotKeys.Count > 0
-            ? BuildLauncherShortcut(modifier, screenshotKeys[0])
-            : string.Empty;
         changed |= SetShortcutIfDifferent(
             _settings.Shortcuts.Screenshot,
-            primaryScreenshotShortcut,
+            GetPrimaryFunctionShortcut(FunctionIds.Screenshot, modifier),
             value => _settings.Shortcuts.Screenshot = value);
         changed |= SetShortcutIfDifferent(
             _settings.Shortcuts.ShowDesktop,
-            BuildLauncherShortcut(
-                modifier,
-                _settings.FunctionBindings.ShowDesktopKey),
+            GetPrimaryFunctionShortcut(FunctionIds.ShowDesktop, modifier),
             value => _settings.Shortcuts.ShowDesktop = value);
         changed |= SetShortcutIfDifferent(
             _settings.Shortcuts.PinClipboard,
-            BuildLauncherShortcut(
-                modifier,
-                _settings.FunctionBindings.PinClipboardKey),
+            GetPrimaryFunctionShortcut(FunctionIds.PinClipboard, modifier),
             value => _settings.Shortcuts.PinClipboard = value);
 
         if (changed)
         {
             _settingsService.Save(_settings);
             DiagnosticLog.Write(
-                $"浮光面板截图快捷键已更新为 {string.Join("、", screenshotKeys.Select(key => FormatLauncherShortcut(modifier, key)))}。");
+                $"浮光面板快捷键已同步，共 {_settings.FunctionBindings.Items.Count} 个绑定。");
         }
+    }
+
+    private string GetPrimaryFunctionShortcut(string functionId, string modifier)
+    {
+        var key = _settings.FunctionBindings.Items.FirstOrDefault(
+            binding => string.Equals(
+                binding.FunctionId,
+                functionId,
+                StringComparison.OrdinalIgnoreCase))?.Key;
+        return string.IsNullOrEmpty(key)
+            ? string.Empty
+            : BuildLauncherShortcut(modifier, key);
     }
 
     private bool NormalizeFunctionBindings()
@@ -348,16 +414,27 @@ public partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(bindings.ScreenshotKey))
         {
             var legacyKey = NormalizeBindingKey(bindings.ScreenshotKey, "S");
-            bindings.Items =
-            [
-                new()
+            bindings.Items ??= [];
+            if (!bindings.Items.Any(item => string.Equals(
+                    item.Key,
+                    legacyKey,
+                    StringComparison.OrdinalIgnoreCase)))
+            {
+                bindings.Items.Add(new()
                 {
                     Key = legacyKey,
                     FunctionId = FunctionIds.Screenshot,
                     ColorTheme = BindingColorThemes.Violet
-                }
-            ];
+                });
+            }
             bindings.ScreenshotKey = null;
+            changed = true;
+        }
+
+        if (bindings.PinClipboardKey is not null || bindings.ShowDesktopKey is not null)
+        {
+            bindings.PinClipboardKey = null;
+            bindings.ShowDesktopKey = null;
             changed = true;
         }
 
@@ -366,10 +443,8 @@ public partial class MainWindow : Window
         var usedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var binding in bindings.Items)
         {
-            if (!string.Equals(
-                    binding.FunctionId,
-                    FunctionIds.Screenshot,
-                    StringComparison.OrdinalIgnoreCase))
+            var functionId = NormalizeFunctionId(binding.FunctionId);
+            if (functionId is null)
             {
                 changed = true;
                 continue;
@@ -377,7 +452,6 @@ public partial class MainWindow : Window
 
             var key = NormalizeBindingKey(binding.Key, string.Empty);
             if (string.IsNullOrEmpty(key)
-                || key is "D" or "P"
                 || !usedKeys.Add(key))
             {
                 changed = true;
@@ -386,6 +460,7 @@ public partial class MainWindow : Window
 
             var colorTheme = NormalizeColorTheme(binding.ColorTheme);
             if (!string.Equals(binding.Key, key, StringComparison.Ordinal)
+                || !string.Equals(binding.FunctionId, functionId, StringComparison.Ordinal)
                 || !string.Equals(binding.ColorTheme, colorTheme, StringComparison.Ordinal))
             {
                 changed = true;
@@ -395,7 +470,7 @@ public partial class MainWindow : Window
                 new FunctionKeyBinding
                 {
                     Key = key,
-                    FunctionId = FunctionIds.Screenshot,
+                    FunctionId = functionId,
                     ColorTheme = colorTheme
                 });
         }
@@ -406,6 +481,17 @@ public partial class MainWindow : Window
         }
 
         return changed;
+    }
+
+    private static string? NormalizeFunctionId(string? functionId)
+    {
+        return functionId switch
+        {
+            FunctionIds.Screenshot => FunctionIds.Screenshot,
+            FunctionIds.PinClipboard => FunctionIds.PinClipboard,
+            FunctionIds.ShowDesktop => FunctionIds.ShowDesktop,
+            _ => null
+        };
     }
 
     private static string NormalizeBindingKey(string? key, string fallback)
@@ -479,7 +565,7 @@ public partial class MainWindow : Window
 
         var errors = _hotkeyService.RegisterAll(
             _settings.Shortcuts,
-            GetScreenshotShortcuts());
+            GetFunctionBindings());
         StatusText.Text = errors.Count == 0
             ? "全局快捷键注册成功。"
             : "部分快捷键注册失败：" + string.Join("；", errors);
@@ -489,15 +575,15 @@ public partial class MainWindow : Window
     private void ApplySettingsToForm()
     {
         var modifier = NormalizeLauncherModifier(_settings.Shortcuts.LauncherModifier);
-        var screenshotKeys = GetScreenshotKeys();
+        var bindings = GetFunctionBindings();
         CtrlModifierButton.Tag = modifier == CtrlModifier ? "Active" : null;
         CtrlShiftModifierButton.Tag = modifier == CtrlShiftModifier ? "Active" : null;
-        BindingCountText.Text = $"· {screenshotKeys.Count + 2} 个绑定";
+        BindingCountText.Text = $"· {bindings.Count} 个绑定";
         ApplyKeyBindingsToForm();
         StatusText.Text =
-            screenshotKeys.Count == 0
-                ? "截图当前没有快捷键；点击未绑定键位添加"
-                : $"截图已绑定 {string.Join("、", screenshotKeys.Select(key => FormatLauncherShortcut(modifier, key)))}";
+            bindings.Count == 0
+                ? "当前没有快捷键；点击未绑定键位添加"
+                : $"已配置 {bindings.Count} 个功能快捷键";
     }
 
     private async void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -521,28 +607,11 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (FindScreenshotBinding(key) is not null)
+        if (FindBinding(key) is { } binding)
         {
             e.Handled = true;
-            DiagnosticLog.Write($"面板内按下 {key}，执行区域截图。");
-            await BeginScreenshotAsync();
-            return;
-        }
-
-        switch (key)
-        {
-            case "D":
-                e.Handled = true;
-                DiagnosticLog.Write("面板内按下 D，执行回到桌面。");
-                await ShowDesktopAsync();
-                break;
-            case "P":
-                e.Handled = true;
-                DiagnosticLog.Write("面板内按下 P，执行钉住剪贴板。");
-                _hotkeyService?.UnregisterPanelKeys();
-                Hide();
-                PinClipboardContent();
-                break;
+            DiagnosticLog.Write($"面板内按下 {key}，执行 {GetFunctionName(binding.FunctionId)}。");
+            await ExecuteFunctionAsync(binding.FunctionId);
         }
     }
 
@@ -554,26 +623,13 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (FindScreenshotBinding(key) is { } binding)
+        if (FindBinding(key) is { } binding)
         {
             ShowBoundBindingPopup(button, binding);
             return;
         }
 
-        switch (key)
-        {
-            case "D":
-                await ShowDesktopAsync();
-                break;
-            case "P":
-                _hotkeyService?.UnregisterPanelKeys();
-                Hide();
-                PinClipboardContent();
-                break;
-            default:
-                ShowUnboundBindingPopup(button, key);
-                break;
-        }
+        ShowUnboundBindingPopup(button, key);
     }
 
     private void ShowUnboundBindingPopup(Button placementTarget, string key)
@@ -593,11 +649,15 @@ public partial class MainWindow : Window
     {
         CloseBindingPopups();
         _selectedBindingKey = binding.Key;
+        _selectedFunctionId = binding.FunctionId;
         _isEditingBinding = true;
         var modifier = NormalizeLauncherModifier(_settings.Shortcuts.LauncherModifier);
         BoundPopupShortcutText.Text =
             FormatLauncherShortcut(modifier, binding.Key);
         BoundPopupKeyContent.Content = binding.Key;
+        BoundPopupKeyContent.ContentTemplate = GetFunctionTemplate(binding.FunctionId);
+        BoundPopupFunctionNameText.Text = GetFunctionName(binding.FunctionId);
+        BoundPopupFunctionDescriptionText.Text = GetFunctionDescription(binding.FunctionId);
         var bindingBrush = GetBindingBrush(binding.ColorTheme);
         if (BoundPopupKeyContent.Parent is Border keyBorder)
         {
@@ -607,7 +667,7 @@ public partial class MainWindow : Window
         BoundBindingPopup.PlacementTarget = placementTarget;
         BoundBindingPopup.IsOpen = true;
         _isBindingPopupOpen = true;
-        StatusText.Text = $"{binding.Key} 键已绑定截图";
+        StatusText.Text = $"{binding.Key} 键已绑定{GetFunctionName(binding.FunctionId)}";
     }
 
     private void UnboundToolButton_Click(object sender, RoutedEventArgs e)
@@ -630,8 +690,9 @@ public partial class MainWindow : Window
         var placementTarget = isEditing
             ? BoundBindingPopup.PlacementTarget
             : UnboundBindingPopup.PlacementTarget;
-        var binding = FindScreenshotBinding(_selectedBindingKey);
+        var binding = FindBinding(_selectedBindingKey);
         _isEditingBinding = isEditing && binding is not null;
+        _selectedFunctionId = binding?.FunctionId ?? FunctionIds.Screenshot;
         _selectedColorTheme = binding?.ColorTheme ?? BindingColorThemes.Violet;
         BindingSettingsTitleText.Text = _isEditingBinding ? "编辑绑定" : "添加绑定";
         BindingSettingsKeyText.Text = _selectedBindingKey;
@@ -643,12 +704,43 @@ public partial class MainWindow : Window
         {
             previewBorder.Background = GetBindingBrush(_selectedColorTheme);
         }
+        UpdateSelectedToolVisuals();
 
         UnboundBindingPopup.IsOpen = false;
         BoundBindingPopup.IsOpen = false;
         ToolSettingsPopup.PlacementTarget = placementTarget;
         ToolSettingsPopup.IsOpen = true;
         _isBindingPopupOpen = true;
+    }
+
+    private void SelectToolButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string functionId }
+            || NormalizeFunctionId(functionId) is not { } normalizedFunctionId)
+        {
+            return;
+        }
+
+        _selectedFunctionId = normalizedFunctionId;
+        UpdateSelectedToolVisuals();
+    }
+
+    private void UpdateSelectedToolVisuals()
+    {
+        foreach (var button in new[]
+                 {
+                     ScreenshotToolButton,
+                     PinClipboardToolButton,
+                     ShowDesktopToolButton
+                 })
+        {
+            button.Background = string.Equals(
+                button.Tag as string,
+                _selectedFunctionId,
+                StringComparison.Ordinal)
+                ? new SolidColorBrush(System.Windows.Media.Color.FromArgb(20, 255, 255, 255))
+                : System.Windows.Media.Brushes.Transparent;
+        }
     }
 
     private void BindingColorButton_Click(object sender, RoutedEventArgs e)
@@ -672,20 +764,22 @@ public partial class MainWindow : Window
             return;
         }
 
-        var existingBinding = FindScreenshotBinding(_selectedBindingKey);
+        var existingBinding = FindBinding(_selectedBindingKey);
         var oldColorTheme = existingBinding?.ColorTheme;
+        var oldFunctionId = existingBinding?.FunctionId;
         if (existingBinding is null)
         {
             existingBinding = new FunctionKeyBinding
             {
                 Key = _selectedBindingKey,
-                FunctionId = FunctionIds.Screenshot,
+                FunctionId = _selectedFunctionId,
                 ColorTheme = _selectedColorTheme
             };
             _settings.FunctionBindings.Items.Add(existingBinding);
         }
         else
         {
+            existingBinding.FunctionId = _selectedFunctionId;
             existingBinding.ColorTheme = _selectedColorTheme;
         }
 
@@ -693,7 +787,7 @@ public partial class MainWindow : Window
         _settingsService.Save(_settings);
         ApplySettingsToForm();
         var globalErrors = RegisterConfiguredHotkeys();
-        if (HasScreenshotRegistrationError(globalErrors))
+        if (globalErrors.Count > 0)
         {
             if (oldColorTheme is null)
             {
@@ -701,6 +795,7 @@ public partial class MainWindow : Window
             }
             else
             {
+                existingBinding.FunctionId = oldFunctionId!;
                 existingBinding.ColorTheme = oldColorTheme;
             }
 
@@ -708,7 +803,7 @@ public partial class MainWindow : Window
             _settingsService.Save(_settings);
             ApplySettingsToForm();
             RegisterConfiguredHotkeys();
-            _hotkeyService?.RegisterPanelKeys(GetScreenshotKeys());
+            _hotkeyService?.RegisterPanelKeys(GetFunctionBindings());
             ToolSettingsPopup.IsOpen = true;
             _isBindingPopupOpen = true;
             StatusText.Text =
@@ -716,23 +811,23 @@ public partial class MainWindow : Window
             return;
         }
 
-        var panelErrors = _hotkeyService?.RegisterPanelKeys(GetScreenshotKeys()) ?? [];
+        var panelErrors = _hotkeyService?.RegisterPanelKeys(GetFunctionBindings()) ?? [];
         CloseBindingPopups();
         StatusText.Text = panelErrors.Count == 0
-            ? $"已保存截图绑定 {BindingSettingsShortcutText.Text}"
+            ? $"已保存{GetFunctionName(_selectedFunctionId)}绑定 {BindingSettingsShortcutText.Text}"
             : $"绑定已保存；面板单键注册失败：{string.Join("；", panelErrors)}";
     }
 
     private async void LaunchBoundFunction_Click(object sender, RoutedEventArgs e)
     {
         CloseBindingPopups();
-        await BeginScreenshotAsync();
+        await ExecuteFunctionAsync(_selectedFunctionId);
     }
 
     private void DeleteBoundFunction_Click(object sender, RoutedEventArgs e)
     {
         if (_selectedBindingKey is null
-            || FindScreenshotBinding(_selectedBindingKey) is not { } binding)
+            || FindBinding(_selectedBindingKey) is not { } binding)
         {
             return;
         }
@@ -742,11 +837,11 @@ public partial class MainWindow : Window
         _settingsService.Save(_settings);
         ApplySettingsToForm();
         RegisterConfiguredHotkeys();
-        _hotkeyService?.RegisterPanelKeys(GetScreenshotKeys());
+        _hotkeyService?.RegisterPanelKeys(GetFunctionBindings());
         var deletedKey = _selectedBindingKey;
         CloseBindingPopups();
-        StatusText.Text = $"已删除 {deletedKey} 键的截图快捷键";
-        DiagnosticLog.Write($"已删除截图快捷键 {deletedKey}。");
+        StatusText.Text = $"已删除 {deletedKey} 键的功能快捷键";
+        DiagnosticLog.Write($"已删除功能快捷键 {deletedKey}。");
     }
 
     private void CloseBindingPopups_Click(object sender, RoutedEventArgs e)
@@ -790,74 +885,71 @@ public partial class MainWindow : Window
             button.Content = key;
             button.ToolTip = $"{key} 键当前未绑定";
 
-            if (FindScreenshotBinding(key) is { } binding)
+            if (FindBinding(key) is { } binding)
             {
                 button.Style = (Style)FindResource("BoundKeyStyle");
                 button.Background = GetBindingBrush(binding.ColorTheme);
-                button.ContentTemplate =
-                    (DataTemplate)FindResource("ScreenshotKeyContentTemplate");
+                button.ContentTemplate = GetFunctionTemplate(binding.FunctionId);
                 button.ToolTip =
-                    $"区域截图（{FormatLauncherShortcut(modifier, key)}），点击可重新绑定";
-            }
-            else if (key == _settings.FunctionBindings.ShowDesktopKey)
-            {
-                button.ToolTip =
-                    $"回到桌面（{FormatLauncherShortcut(modifier, key)}）";
-            }
-            else if (key == _settings.FunctionBindings.PinClipboardKey)
-            {
-                button.ToolTip =
-                    $"钉住剪贴板（{FormatLauncherShortcut(modifier, key)}）";
+                    $"{GetFunctionName(binding.FunctionId)}（{FormatLauncherShortcut(modifier, key)}），点击可重新绑定";
             }
         }
     }
 
-    private FunctionKeyBinding? FindScreenshotBinding(string key)
+    private FunctionKeyBinding? FindBinding(string key)
     {
         return _settings.FunctionBindings.Items.FirstOrDefault(
             binding =>
                 string.Equals(
-                    binding.FunctionId,
-                    FunctionIds.Screenshot,
-                    StringComparison.OrdinalIgnoreCase)
-                && string.Equals(
                     binding.Key,
                     key,
                     StringComparison.OrdinalIgnoreCase));
     }
 
-    private List<string> GetScreenshotKeys()
+    private List<FunctionKeyBinding> GetFunctionBindings()
     {
         return _settings.FunctionBindings.Items
-            .Where(
-                binding => string.Equals(
-                    binding.FunctionId,
-                    FunctionIds.Screenshot,
-                    StringComparison.OrdinalIgnoreCase))
-            .Select(binding => binding.Key)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(binding => NormalizeFunctionId(binding.FunctionId) is not null)
+            .GroupBy(binding => binding.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
             .ToList();
     }
 
-    private List<string> GetScreenshotShortcuts()
+    private DataTemplate GetFunctionTemplate(string functionId)
     {
-        var modifier = NormalizeLauncherModifier(_settings.Shortcuts.LauncherModifier);
-        return GetScreenshotKeys()
-            .Select(key => BuildLauncherShortcut(modifier, key))
-            .ToList();
+        var resourceName = functionId switch
+        {
+            FunctionIds.PinClipboard => "PinClipboardKeyContentTemplate",
+            FunctionIds.ShowDesktop => "ShowDesktopKeyContentTemplate",
+            _ => "ScreenshotKeyContentTemplate"
+        };
+        return (DataTemplate)FindResource(resourceName);
+    }
+
+    private static string GetFunctionName(string functionId)
+    {
+        return functionId switch
+        {
+            FunctionIds.PinClipboard => "钉图",
+            FunctionIds.ShowDesktop => "返回桌面",
+            _ => "截图"
+        };
+    }
+
+    private static string GetFunctionDescription(string functionId)
+    {
+        return functionId switch
+        {
+            FunctionIds.PinClipboard => "钉住剪贴板内容",
+            FunctionIds.ShowDesktop => "快速回到桌面",
+            _ => "区域截图"
+        };
     }
 
     private System.Windows.Media.Brush GetBindingBrush(string? colorTheme)
     {
         var resourceName = NormalizeColorTheme(colorTheme) + "Gradient";
         return (System.Windows.Media.Brush)FindResource(resourceName);
-    }
-
-    private static bool HasScreenshotRegistrationError(
-        IEnumerable<string> errors)
-    {
-        return errors.Any(
-            error => error.StartsWith("区域截图", StringComparison.Ordinal));
     }
 
     private static string? TryGetDisplayKey(Key key)
@@ -987,4 +1079,7 @@ public partial class MainWindow : Window
     {
         MessageBox.Show(message, "浮光技术 Spike", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
 }

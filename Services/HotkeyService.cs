@@ -9,15 +9,10 @@ namespace Fuguang.Spike.Services;
 public sealed class HotkeyService : IDisposable
 {
     public const int OpenPanelId = 1001;
-    public const int PinClipboardId = 1003;
-    public const int ShowDesktopId = 1004;
-    public const int PanelPinClipboardId = 1103;
-    public const int PanelShowDesktopId = 1104;
 
-    private const int ScreenshotConfiguredBaseId = 1200;
-    private const int PanelScreenshotBaseId = 1300;
-    private const int ScreenshotIdRangeSize = 100;
-
+    private const int ConfiguredFunctionBaseId = 1200;
+    private const int PanelFunctionBaseId = 1300;
+    private const int FunctionIdRangeSize = 100;
     private const int WmHotkey = 0x0312;
     private const uint ModAlt = 0x0001;
     private const uint ModControl = 0x0002;
@@ -29,6 +24,7 @@ public sealed class HotkeyService : IDisposable
     private readonly HwndSource _source;
     private readonly HashSet<int> _configuredIds = [];
     private readonly HashSet<int> _panelKeyIds = [];
+    private readonly Dictionary<int, string> _functionIds = [];
 
     public HotkeyService(Window window)
     {
@@ -42,59 +38,91 @@ public sealed class HotkeyService : IDisposable
 
     public IReadOnlyList<string> RegisterAll(
         ShortcutSettings shortcuts,
-        IReadOnlyList<string> screenshotShortcuts)
+        IReadOnlyList<FunctionKeyBinding> bindings)
     {
         UnregisterConfigured();
         var errors = new List<string>();
-
         Register(OpenPanelId, "打开面板", shortcuts.OpenPanel, errors, _configuredIds);
+
+        var modifier = string.Equals(
+            shortcuts.LauncherModifier,
+            "Ctrl+Shift",
+            StringComparison.OrdinalIgnoreCase)
+            ? "Ctrl+Shift"
+            : "Ctrl";
+
         for (var index = 0;
-             index < screenshotShortcuts.Count && index < ScreenshotIdRangeSize;
+             index < bindings.Count && index < FunctionIdRangeSize;
              index++)
         {
+            var binding = bindings[index];
+            var id = ConfiguredFunctionBaseId + index;
             Register(
-                ScreenshotConfiguredBaseId + index,
-                $"区域截图 {index + 1}",
-                screenshotShortcuts[index],
+                id,
+                GetFunctionName(binding.FunctionId),
+                BuildShortcut(modifier, binding.Key),
                 errors,
                 _configuredIds);
+            if (_configuredIds.Contains(id))
+            {
+                _functionIds[id] = binding.FunctionId;
+            }
         }
-
-        Register(PinClipboardId, "钉住剪贴板", shortcuts.PinClipboard, errors, _configuredIds);
-        Register(ShowDesktopId, "回到桌面", shortcuts.ShowDesktop, errors, _configuredIds);
 
         return errors;
     }
 
     public IReadOnlyList<string> RegisterPanelKeys(
-        IReadOnlyList<string> screenshotKeys)
+        IReadOnlyList<FunctionKeyBinding> bindings)
     {
         UnregisterPanelKeys();
         var errors = new List<string>();
 
         for (var index = 0;
-             index < screenshotKeys.Count && index < ScreenshotIdRangeSize;
+             index < bindings.Count && index < FunctionIdRangeSize;
              index++)
         {
+            var binding = bindings[index];
+            var id = PanelFunctionBaseId + index;
             RegisterPlainKey(
-                PanelScreenshotBaseId + index,
-                $"截图键 {screenshotKeys[index]}",
-                ConvertBindingKey(screenshotKeys[index]),
+                id,
+                $"{GetFunctionName(binding.FunctionId)}键 {binding.Key}",
+                ConvertBindingKey(binding.Key),
                 errors);
+            if (_panelKeyIds.Contains(id))
+            {
+                _functionIds[id] = binding.FunctionId;
+            }
         }
-
-        RegisterPlainKey(PanelShowDesktopId, "桌面键 D", Key.D, errors);
-        RegisterPlainKey(PanelPinClipboardId, "钉图键 P", Key.P, errors);
 
         return errors;
     }
 
-    public static bool IsScreenshotHotkey(int hotkeyId)
+    public bool TryGetFunctionId(int hotkeyId, out string functionId)
     {
-        return hotkeyId is >= ScreenshotConfiguredBaseId
-            and < ScreenshotConfiguredBaseId + ScreenshotIdRangeSize
-            or >= PanelScreenshotBaseId
-            and < PanelScreenshotBaseId + ScreenshotIdRangeSize;
+        return _functionIds.TryGetValue(hotkeyId, out functionId!);
+    }
+
+    private static string GetFunctionName(string functionId)
+    {
+        return functionId switch
+        {
+            FunctionIds.PinClipboard => "钉图",
+            FunctionIds.ShowDesktop => "返回桌面",
+            _ => "区域截图"
+        };
+    }
+
+    private static string BuildShortcut(string modifier, string key)
+    {
+        var shortcutKey = key switch
+        {
+            "-" => "OemMinus",
+            "=" => "OemPlus",
+            { Length: 1 } when char.IsDigit(key[0]) => $"D{key}",
+            _ => key
+        };
+        return $"{modifier}+{shortcutKey}";
     }
 
     private static Key ConvertBindingKey(string key)
@@ -117,18 +145,22 @@ public sealed class HotkeyService : IDisposable
         };
     }
 
-    public static bool TryParse(string shortcut, out uint modifiers, out uint virtualKey, out string error)
+    public static bool TryParse(
+        string shortcut,
+        out uint modifiers,
+        out uint virtualKey,
+        out string error)
     {
         modifiers = ModNoRepeat;
         virtualKey = 0;
         error = string.Empty;
-
-        var parts = shortcut
-            .Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var parts = shortcut.Split(
+            '+',
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         if (parts.Length < 2)
         {
-            error = "快捷键必须至少包含一个修饰键和一个主键，例如 Ctrl+Shift+A。";
+            error = "快捷键必须至少包含一个修饰键和一个主键。";
             return false;
         }
 
@@ -137,19 +169,11 @@ public sealed class HotkeyService : IDisposable
             switch (parts[index].ToUpperInvariant())
             {
                 case "CTRL":
-                case "CONTROL":
-                    modifiers |= ModControl;
-                    break;
-                case "ALT":
-                    modifiers |= ModAlt;
-                    break;
-                case "SHIFT":
-                    modifiers |= ModShift;
-                    break;
+                case "CONTROL": modifiers |= ModControl; break;
+                case "ALT": modifiers |= ModAlt; break;
+                case "SHIFT": modifiers |= ModShift; break;
                 case "WIN":
-                case "WINDOWS":
-                    modifiers |= ModWin;
-                    break;
+                case "WINDOWS": modifiers |= ModWin; break;
                 default:
                     error = $"无法识别修饰键“{parts[index]}”。";
                     return false;
@@ -158,11 +182,10 @@ public sealed class HotkeyService : IDisposable
 
         try
         {
-            var keyConverter = new KeyConverter();
-            var converted = keyConverter.ConvertFromString(parts[^1]);
+            var converted = new KeyConverter().ConvertFromString(parts[^1]);
             if (converted is not Key key || key == Key.None || key == Key.F12)
             {
-                error = "主键无效；F12 为调试器保留键，不能使用。";
+                error = "主键无效，F12 为调试保留键。";
                 return false;
             }
 
@@ -220,7 +243,12 @@ public sealed class HotkeyService : IDisposable
         _panelKeyIds.Add(id);
     }
 
-    private IntPtr WindowMessageHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    private IntPtr WindowMessageHook(
+        IntPtr hwnd,
+        int message,
+        IntPtr wParam,
+        IntPtr lParam,
+        ref bool handled)
     {
         if (message != WmHotkey)
         {
@@ -237,8 +265,8 @@ public sealed class HotkeyService : IDisposable
         foreach (var id in _configuredIds)
         {
             UnregisterHotKey(_windowHandle, id);
+            _functionIds.Remove(id);
         }
-
         _configuredIds.Clear();
     }
 
@@ -247,25 +275,24 @@ public sealed class HotkeyService : IDisposable
         foreach (var id in _panelKeyIds)
         {
             UnregisterHotKey(_windowHandle, id);
+            _functionIds.Remove(id);
         }
-
         _panelKeyIds.Clear();
-    }
-
-    private void UnregisterAll()
-    {
-        UnregisterConfigured();
-        UnregisterPanelKeys();
     }
 
     public void Dispose()
     {
-        UnregisterAll();
+        UnregisterConfigured();
+        UnregisterPanelKeys();
         _source.RemoveHook(WindowMessageHook);
     }
 
     [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool RegisterHotKey(IntPtr windowHandle, int id, uint modifiers, uint virtualKey);
+    private static extern bool RegisterHotKey(
+        IntPtr windowHandle,
+        int id,
+        uint modifiers,
+        uint virtualKey);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterHotKey(IntPtr windowHandle, int id);

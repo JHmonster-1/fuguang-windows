@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:svgc="http://sharpvectors.codeplex.com/svgc/"
         Title="浮光"
-        Width="821"
-        Height="391"
+        Width="986"
+        Height="470"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -54,9 +54,9 @@
         </LinearGradientBrush>
 
         <Style x:Key="ChromeButtonStyle" TargetType="Button">
-            <Setter Property="Width" Value="28"/>
-            <Setter Property="Height" Value="28"/>
-            <Setter Property="Padding" Value="7"/>
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Padding" Value="8"/>
             <Setter Property="Background" Value="{StaticResource KeyBackgroundBrush}"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -68,7 +68,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="8"
+                                CornerRadius="10"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center"/>
@@ -88,13 +88,13 @@
         </Style>
 
         <Style x:Key="ModifierPillStyle" TargetType="Button">
-            <Setter Property="Height" Value="22"/>
-            <Setter Property="Padding" Value="10,0"/>
-            <Setter Property="Margin" Value="5,0,0,0"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Margin" Value="6,0,0,0"/>
             <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
             <Setter Property="Background" Value="{StaticResource KeyBackgroundBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="Medium"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -102,7 +102,7 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Pill"
                                 Background="{TemplateBinding Background}"
-                                CornerRadius="11"
+                                CornerRadius="13"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center"/>
@@ -122,14 +122,14 @@
         </Style>
 
         <Style x:Key="EmptyKeyStyle" TargetType="Button">
-            <Setter Property="Width" Value="54"/>
-            <Setter Property="Height" Value="54"/>
-            <Setter Property="Margin" Value="0,0,7,0"/>
+            <Setter Property="Width" Value="65"/>
+            <Setter Property="Height" Value="65"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
             <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
             <Setter Property="Background" Value="{StaticResource KeyBackgroundBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource KeyBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="16"/>
             <Setter Property="FontWeight" Value="Medium"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
@@ -140,7 +140,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="12">
+                                CornerRadius="14">
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center"/>
                         </Border>
@@ -163,9 +163,9 @@
         </Style>
 
         <Style x:Key="BoundKeyStyle" TargetType="Button">
-            <Setter Property="Width" Value="54"/>
-            <Setter Property="Height" Value="54"/>
-            <Setter Property="Margin" Value="0,0,7,0"/>
+            <Setter Property="Width" Value="65"/>
+            <Setter Property="Height" Value="65"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
             <Setter Property="BorderBrush" Value="#22FFFFFF"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -186,7 +186,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="12">
+                                CornerRadius="14">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -215,11 +215,11 @@
 
         <Style x:Key="KeyLabelStyle" TargetType="TextBlock">
             <Setter Property="Foreground" Value="#99FFFFFF"/>
-            <Setter Property="FontSize" Value="9"/>
+            <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="HorizontalAlignment" Value="Right"/>
             <Setter Property="VerticalAlignment" Value="Bottom"/>
-            <Setter Property="Margin" Value="0,0,7,5"/>
+            <Setter Property="Margin" Value="0,0,8,6"/>
         </Style>
 
         <Style x:Key="PopupRowButtonStyle" TargetType="Button">
@@ -279,6 +279,37 @@
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="PopupIconBorder" Property="Opacity" Value="0.7"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PopupCloseButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Padding" Value="5"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="CloseButtonBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CloseButtonBorder" Property="Background" Value="#18FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="CloseButtonBorder" Property="Background" Value="#26FFFFFF"/>
+                                <Setter TargetName="CloseButtonBorder" Property="Opacity" Value="0.78"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -349,9 +380,9 @@
         </Style>
 
         <DataTemplate x:Key="ScreenshotKeyContentTemplate">
-            <Grid Width="54" Height="54">
-                <svgc:SvgViewbox Width="22"
-                                  Height="22"
+            <Grid Width="65" Height="65">
+                <svgc:SvgViewbox Width="26"
+                                  Height="26"
                                   Source="/Assets/Launcher/bound-01.svg"
                                   HorizontalAlignment="Center"
                                   VerticalAlignment="Center"/>
@@ -359,30 +390,50 @@
                            Style="{StaticResource KeyLabelStyle}"/>
             </Grid>
         </DataTemplate>
+        <DataTemplate x:Key="PinClipboardKeyContentTemplate">
+            <Grid Width="65" Height="65">
+                <svgc:SvgViewbox Width="27"
+                                  Height="27"
+                                  Source="/Assets/Launcher/binding-pin-small.svg"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding}" Style="{StaticResource KeyLabelStyle}"/>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="ShowDesktopKeyContentTemplate">
+            <Grid Width="65" Height="65">
+                <svgc:SvgViewbox Width="26"
+                                  Height="26"
+                                  Source="/Assets/Launcher/binding-desktop-small.svg"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding}" Style="{StaticResource KeyLabelStyle}"/>
+            </Grid>
+        </DataTemplate>
     </Window.Resources>
 
     <Grid x:Name="RootGrid" Focusable="True">
-        <Border Width="821"
-                Height="391"
+        <Border Width="986"
+                Height="470"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Background="#D10E0E16"
+                Background="#FA0E0E16"
                 BorderBrush="#14FFFFFF"
                 BorderThickness="1"
-                CornerRadius="18"
-                Padding="22,18,22,16"
+                CornerRadius="22"
+                Padding="26,22,26,19"
                 PreviewMouseLeftButtonDown="Panel_PreviewMouseLeftButtonDown">
             <Grid>
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="28"/>
-                    <RowDefinition Height="15"/>
+                    <RowDefinition Height="34"/>
+                    <RowDefinition Height="18"/>
+                    <RowDefinition Height="1"/>
+                    <RowDefinition Height="17"/>
+                    <RowDefinition Height="284"/>
+                    <RowDefinition Height="16"/>
                     <RowDefinition Height="1"/>
                     <RowDefinition Height="14"/>
-                    <RowDefinition Height="237"/>
-                    <RowDefinition Height="13"/>
-                    <RowDefinition Height="1"/>
-                    <RowDefinition Height="12"/>
-                    <RowDefinition Height="12"/>
+                    <RowDefinition Height="14"/>
                 </Grid.RowDefinitions>
 
                 <Grid Grid.Row="0">
@@ -395,15 +446,15 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <Border Width="26" Height="26" CornerRadius="7">
+                    <Border Width="31" Height="31" CornerRadius="8">
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
                                 <GradientStop Color="#A99BFF" Offset="0"/>
                                 <GradientStop Color="#7258E8" Offset="1"/>
                             </LinearGradientBrush>
                         </Border.Background>
-                        <svgc:SvgViewbox Width="14"
-                                          Height="14"
+                        <svgc:SvgViewbox Width="17"
+                                          Height="17"
                                           Source="/Assets/Launcher/app-logo.raw"
                                           HorizontalAlignment="Center"
                                           VerticalAlignment="Center"/>
@@ -411,18 +462,18 @@
 
                     <StackPanel Grid.Column="1"
                                 Orientation="Horizontal"
-                                Margin="9,0,0,0"
+                                Margin="11,0,0,0"
                                 VerticalAlignment="Center">
                         <TextBlock Text="浮光"
                                    Foreground="{StaticResource TextPrimaryBrush}"
-                                   FontSize="14"
+                                   FontSize="17"
                                    FontWeight="SemiBold"
                                    VerticalAlignment="Center"/>
                         <TextBlock x:Name="BindingCountText"
                                    Text="· 3 个绑定"
-                                   Margin="7,1,0,0"
+                                   Margin="8,1,0,0"
                                    Foreground="{StaticResource TextTertiaryBrush}"
-                                   FontSize="11"
+                                   FontSize="13"
                                    VerticalAlignment="Center"/>
                     </StackPanel>
 
@@ -432,7 +483,7 @@
                         <TextBlock Text="修饰键"
                                    Margin="0,0,2,0"
                                    Foreground="{StaticResource TextTertiaryBrush}"
-                                   FontSize="11"
+                                   FontSize="13"
                                    VerticalAlignment="Center"/>
                         <Button x:Name="CtrlModifierButton"
                                 Style="{StaticResource ModifierPillStyle}"
@@ -449,14 +500,14 @@
                     </StackPanel>
 
                     <Button Grid.Column="4"
-                            Margin="13,0,0,0"
+                            Margin="16,0,0,0"
                             Style="{StaticResource ChromeButtonStyle}"
                             ToolTip="搜索绑定"
                             Click="SearchButton_Click">
                         <svgc:SvgViewbox Source="/Assets/Launcher/search.raw"/>
                     </Button>
                     <Button Grid.Column="5"
-                            Margin="5,0,0,0"
+                            Margin="6,0,0,0"
                             Style="{StaticResource ChromeButtonStyle}"
                             ToolTip="查看快捷键设置"
                             Click="SettingsButton_Click">
@@ -468,16 +519,16 @@
 
                 <Grid x:Name="KeyboardGrid" Grid.Row="4">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="54"/>
-                        <RowDefinition Height="7"/>
-                        <RowDefinition Height="54"/>
-                        <RowDefinition Height="7"/>
-                        <RowDefinition Height="54"/>
-                        <RowDefinition Height="7"/>
-                        <RowDefinition Height="54"/>
+                        <RowDefinition Height="65"/>
+                        <RowDefinition Height="8"/>
+                        <RowDefinition Height="65"/>
+                        <RowDefinition Height="8"/>
+                        <RowDefinition Height="65"/>
+                        <RowDefinition Height="8"/>
+                        <RowDefinition Height="65"/>
                     </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Row="0" Margin="25,0,0,0" Orientation="Horizontal">
+                    <StackPanel Grid.Row="0" Margin="30,0,0,0" Orientation="Horizontal">
                         <Button Style="{StaticResource EmptyKeyStyle}" Content="1" Tag="1" ToolTip="未绑定" Click="KeyButton_Click"/>
                         <Button Style="{StaticResource EmptyKeyStyle}" Content="2" Tag="2" ToolTip="未绑定" Click="KeyButton_Click"/>
                         <Button Style="{StaticResource EmptyKeyStyle}" Content="3" Tag="3" ToolTip="未绑定" Click="KeyButton_Click"/>
@@ -492,7 +543,7 @@
                         <Button Style="{StaticResource EmptyKeyStyle}" Content="=" Tag="=" ToolTip="未绑定" Click="KeyButton_Click" Margin="0"/>
                     </StackPanel>
 
-                    <StackPanel Grid.Row="2" Margin="86,0,0,0" Orientation="Horizontal">
+                    <StackPanel Grid.Row="2" Margin="103,0,0,0" Orientation="Horizontal">
                         <Button Style="{StaticResource EmptyKeyStyle}" Content="Q" Tag="Q" ToolTip="未绑定" Click="KeyButton_Click"/>
                         <Button Style="{StaticResource EmptyKeyStyle}" Content="W" Tag="W" ToolTip="绑定动作待配置" Click="KeyButton_Click"/>
                         <Button Style="{StaticResource EmptyKeyStyle}" Content="E" Tag="E" ToolTip="绑定动作待配置" Click="KeyButton_Click"/>
@@ -505,7 +556,7 @@
                         <Button Style="{StaticResource EmptyKeyStyle}" Content="P" Tag="P" ToolTip="钉住剪贴板" Click="KeyButton_Click" Margin="0"/>
                     </StackPanel>
 
-                    <StackPanel Grid.Row="4" Margin="118,0,0,0" Orientation="Horizontal">
+                    <StackPanel Grid.Row="4" Margin="142,0,0,0" Orientation="Horizontal">
                         <Button Style="{StaticResource EmptyKeyStyle}" Content="A" Tag="A" ToolTip="绑定动作待配置" Click="KeyButton_Click"/>
                         <Button Style="{StaticResource EmptyKeyStyle}" Content="S" Tag="S" ToolTip="区域截图" Click="KeyButton_Click"/>
                         <Button Style="{StaticResource EmptyKeyStyle}" Content="D" Tag="D" ToolTip="回到桌面" Click="KeyButton_Click"/>
@@ -517,7 +568,7 @@
                         <Button Style="{StaticResource EmptyKeyStyle}" Content="L" Tag="L" ToolTip="未绑定" Click="KeyButton_Click" Margin="0"/>
                     </StackPanel>
 
-                    <StackPanel Grid.Row="6" Margin="179,0,0,0" Orientation="Horizontal">
+                    <StackPanel Grid.Row="6" Margin="215,0,0,0" Orientation="Horizontal">
                         <Button Style="{StaticResource EmptyKeyStyle}" Content="Z" Tag="Z" ToolTip="未绑定" Click="KeyButton_Click"/>
                         <Button Style="{StaticResource EmptyKeyStyle}" Content="X" Tag="X" ToolTip="绑定动作待配置" Click="KeyButton_Click"/>
                         <Button Style="{StaticResource EmptyKeyStyle}" Content="C" Tag="C" ToolTip="绑定动作待配置" Click="KeyButton_Click"/>
@@ -536,21 +587,21 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="VER. 0.0.6"
+                    <TextBlock Text="VER. 0.0.7"
                                Foreground="{StaticResource TextTertiaryBrush}"
-                               FontSize="10"
+                               FontSize="12"
                                VerticalAlignment="Center"/>
                     <TextBlock x:Name="StatusText"
                                Grid.Column="1"
                                Margin="14,0"
                                Foreground="{StaticResource TextTertiaryBrush}"
-                               FontSize="10"
+                               FontSize="12"
                                TextTrimming="CharacterEllipsis"
                                VerticalAlignment="Center"/>
                     <TextBlock Grid.Column="2"
                                Text="点击键位执行或查看绑定"
                                Foreground="{StaticResource TextTertiaryBrush}"
-                               FontSize="10"
+                               FontSize="12"
                                VerticalAlignment="Center"/>
                 </Grid>
             </Grid>
@@ -598,8 +649,8 @@
                StaysOpen="False"
                Closed="BindingPopup_Closed">
             <Border Width="232"
-                    Height="369"
-                    Background="#D10E0E16"
+                    Height="439"
+                    Background="#FA0E0E16"
                     BorderBrush="#14FFFFFF"
                     BorderThickness="1"
                     CornerRadius="18"
@@ -617,7 +668,9 @@
                         <RowDefinition Height="84"/>
                         <RowDefinition Height="99"/>
                         <RowDefinition Height="38"/>
-                        <RowDefinition Height="58"/>
+                        <RowDefinition Height="38"/>
+                        <RowDefinition Height="38"/>
+                        <RowDefinition Height="52"/>
                     </Grid.RowDefinitions>
 
                     <Grid>
@@ -634,7 +687,7 @@
                         </StackPanel>
                         <Button HorizontalAlignment="Right"
                                 VerticalAlignment="Top"
-                                Style="{StaticResource PopupIconButtonStyle}"
+                                Style="{StaticResource PopupCloseButtonStyle}"
                                 ToolTip="关闭"
                                 Click="CloseBindingPopups_Click">
                             <svgc:SvgViewbox Source="/Assets/Launcher/binding-close.svg"/>
@@ -685,10 +738,13 @@
                                    FontWeight="Medium"/>
                     </StackPanel>
 
-                    <Button Grid.Row="3"
+                    <Button x:Name="ScreenshotToolButton"
+                            Grid.Row="3"
                             Style="{StaticResource PopupRowButtonStyle}"
                             Background="#0BFFFFFF"
-                            ToolTip="截图">
+                            Tag="Screenshot"
+                            ToolTip="截图"
+                            Click="SelectToolButton_Click">
                         <StackPanel Orientation="Horizontal">
                             <svgc:SvgViewbox Width="16"
                                               Height="16"
@@ -702,8 +758,47 @@
                         </StackPanel>
                     </Button>
 
-                    <Button Grid.Row="4"
-                            Margin="0,20,0,0"
+                    <Button x:Name="PinClipboardToolButton"
+                            Grid.Row="4"
+                            Style="{StaticResource PopupRowButtonStyle}"
+                            Tag="PinClipboard"
+                            ToolTip="钉图"
+                            Click="SelectToolButton_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <svgc:SvgViewbox Width="24"
+                                              Height="24"
+                                              Margin="-4,0,-4,0"
+                                              Source="/Assets/Launcher/binding-pin-small.svg"
+                                              VerticalAlignment="Center"/>
+                            <TextBlock Text="钉图"
+                                       Margin="11,0,0,0"
+                                       FontSize="13"
+                                       FontWeight="Medium"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="ShowDesktopToolButton"
+                            Grid.Row="5"
+                            Style="{StaticResource PopupRowButtonStyle}"
+                            Tag="ShowDesktop"
+                            ToolTip="返回桌面"
+                            Click="SelectToolButton_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <svgc:SvgViewbox Width="16"
+                                              Height="16"
+                                              Source="/Assets/Launcher/binding-desktop-small.svg"
+                                              VerticalAlignment="Center"/>
+                            <TextBlock Text="返回桌面"
+                                       Margin="11,0,0,0"
+                                       FontSize="13"
+                                       FontWeight="Medium"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button Grid.Row="6"
+                            Margin="0,14,0,0"
                             Style="{StaticResource PopupActionButtonStyle}"
                             Content="保存绑定"
                             Click="SaveToolBinding_Click"/>
@@ -717,8 +812,8 @@
                StaysOpen="False"
                Closed="BindingPopup_Closed">
             <Border Width="300"
-                    Height="187"
-                    Background="#D10E0E16"
+                    Height="203"
+                    Background="#FA0E0E16"
                     BorderBrush="#14FFFFFF"
                     BorderThickness="1"
                     CornerRadius="16"
@@ -734,7 +829,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="17"/>
                         <RowDefinition Height="78"/>
-                        <RowDefinition Height="50"/>
+                        <RowDefinition Height="54"/>
                     </Grid.RowDefinitions>
 
                     <Grid>
@@ -743,12 +838,8 @@
                                    FontSize="11"
                                    FontWeight="Medium"/>
                         <Button HorizontalAlignment="Right"
-                                Width="14"
-                                Height="14"
-                                Background="Transparent"
-                                BorderThickness="0"
-                                Padding="0"
-                                Cursor="Hand"
+                                VerticalAlignment="Top"
+                                Style="{StaticResource PopupCloseButtonStyle}"
                                 ToolTip="关闭"
                                 Click="CloseBindingPopups_Click">
                             <svgc:SvgViewbox Source="/Assets/Launcher/binding-close-muted.svg"/>
@@ -772,7 +863,8 @@
                                             VerticalAlignment="Center"/>
                         </Border>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                            <TextBlock Text="截图"
+                            <TextBlock x:Name="BoundPopupFunctionNameText"
+                                       Text="截图"
                                        Foreground="#F0FFFFFF"
                                        FontSize="15"
                                        FontWeight="SemiBold"/>
@@ -780,7 +872,8 @@
                                        Margin="0,1,0,0"
                                        Foreground="#8CFFFFFF"
                                        FontSize="11"/>
-                            <TextBlock Text="区域截图"
+                            <TextBlock x:Name="BoundPopupFunctionDescriptionText"
+                                       Text="区域截图"
                                        Margin="0,1,0,0"
                                        Foreground="#4DFFFFFF"
                                        FontSize="10"/>
