@@ -1,10 +1,54 @@
+using System.Text.Json.Serialization;
+
 namespace Fuguang.Spike.Models;
 
 public sealed class AppSettings
 {
     public int SchemaVersion { get; set; } = 1;
     public ShortcutSettings Shortcuts { get; set; } = new();
+    public FunctionBindingSettings FunctionBindings { get; set; } = new();
     public ScreenshotSettings Screenshot { get; set; } = new();
+}
+
+public sealed class FunctionBindingSettings
+{
+    public List<FunctionKeyBinding> Items { get; set; } =
+    [
+        new()
+        {
+            Key = "S",
+            FunctionId = FunctionIds.Screenshot,
+            ColorTheme = BindingColorThemes.Violet
+        }
+    ];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ScreenshotKey { get; set; }
+
+    public string PinClipboardKey { get; set; } = "P";
+    public string ShowDesktopKey { get; set; } = "D";
+}
+
+public sealed class FunctionKeyBinding
+{
+    public string Key { get; set; } = string.Empty;
+    public string FunctionId { get; set; } = string.Empty;
+    public string ColorTheme { get; set; } = BindingColorThemes.Violet;
+}
+
+public static class FunctionIds
+{
+    public const string Screenshot = "Screenshot";
+}
+
+public static class BindingColorThemes
+{
+    public const string Violet = "Violet";
+    public const string Cobalt = "Cobalt";
+    public const string Indigo = "Indigo";
+    public const string Grape = "Grape";
+    public const string Ocean = "Ocean";
+    public const string Teal = "Teal";
 }
 
 public sealed class ScreenshotSettings
@@ -15,15 +59,17 @@ public sealed class ScreenshotSettings
 public sealed class ShortcutSettings
 {
     public string OpenPanel { get; set; } = "Ctrl+Shift+Space";
-    public string Screenshot { get; set; } = "Ctrl+Alt+S";
-    public string PinClipboard { get; set; } = "Ctrl+Alt+P";
-    public string ShowDesktop { get; set; } = "Ctrl+Alt+D";
+    public string LauncherModifier { get; set; } = "Ctrl";
+    public string Screenshot { get; set; } = "Ctrl+S";
+    public string PinClipboard { get; set; } = "Ctrl+P";
+    public string ShowDesktop { get; set; } = "Ctrl+D";
 
     public ShortcutSettings Clone()
     {
         return new ShortcutSettings
         {
             OpenPanel = OpenPanel,
+            LauncherModifier = LauncherModifier,
             Screenshot = Screenshot,
             PinClipboard = PinClipboard,
             ShowDesktop = ShowDesktop

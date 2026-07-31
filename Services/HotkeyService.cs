@@ -9,12 +9,14 @@ namespace Fuguang.Spike.Services;
 public sealed class HotkeyService : IDisposable
 {
     public const int OpenPanelId = 1001;
-    public const int ScreenshotId = 1002;
     public const int PinClipboardId = 1003;
     public const int ShowDesktopId = 1004;
-    public const int PanelScreenshotId = 1102;
     public const int PanelPinClipboardId = 1103;
     public const int PanelShowDesktopId = 1104;
+
+    private const int ScreenshotConfiguredBaseId = 1200;
+    private const int PanelScreenshotBaseId = 1300;
+    private const int ScreenshotIdRangeSize = 100;
 
     private const int WmHotkey = 0x0312;
     private const uint ModAlt = 0x0001;
@@ -38,29 +40,81 @@ public sealed class HotkeyService : IDisposable
 
     public event EventHandler<int>? HotkeyPressed;
 
-    public IReadOnlyList<string> RegisterAll(ShortcutSettings shortcuts)
+    public IReadOnlyList<string> RegisterAll(
+        ShortcutSettings shortcuts,
+        IReadOnlyList<string> screenshotShortcuts)
     {
         UnregisterConfigured();
         var errors = new List<string>();
 
         Register(OpenPanelId, "打开面板", shortcuts.OpenPanel, errors, _configuredIds);
-        Register(ScreenshotId, "区域截图", shortcuts.Screenshot, errors, _configuredIds);
+        for (var index = 0;
+             index < screenshotShortcuts.Count && index < ScreenshotIdRangeSize;
+             index++)
+        {
+            Register(
+                ScreenshotConfiguredBaseId + index,
+                $"区域截图 {index + 1}",
+                screenshotShortcuts[index],
+                errors,
+                _configuredIds);
+        }
+
         Register(PinClipboardId, "钉住剪贴板", shortcuts.PinClipboard, errors, _configuredIds);
         Register(ShowDesktopId, "回到桌面", shortcuts.ShowDesktop, errors, _configuredIds);
 
         return errors;
     }
 
-    public IReadOnlyList<string> RegisterPanelKeys()
+    public IReadOnlyList<string> RegisterPanelKeys(
+        IReadOnlyList<string> screenshotKeys)
     {
         UnregisterPanelKeys();
         var errors = new List<string>();
 
-        RegisterPlainKey(PanelScreenshotId, "截图键 S", Key.S, errors);
+        for (var index = 0;
+             index < screenshotKeys.Count && index < ScreenshotIdRangeSize;
+             index++)
+        {
+            RegisterPlainKey(
+                PanelScreenshotBaseId + index,
+                $"截图键 {screenshotKeys[index]}",
+                ConvertBindingKey(screenshotKeys[index]),
+                errors);
+        }
+
         RegisterPlainKey(PanelShowDesktopId, "桌面键 D", Key.D, errors);
         RegisterPlainKey(PanelPinClipboardId, "钉图键 P", Key.P, errors);
 
         return errors;
+    }
+
+    public static bool IsScreenshotHotkey(int hotkeyId)
+    {
+        return hotkeyId is >= ScreenshotConfiguredBaseId
+            and < ScreenshotConfiguredBaseId + ScreenshotIdRangeSize
+            or >= PanelScreenshotBaseId
+            and < PanelScreenshotBaseId + ScreenshotIdRangeSize;
+    }
+
+    private static Key ConvertBindingKey(string key)
+    {
+        if (key.Length == 1 && char.IsDigit(key[0]))
+        {
+            return (Key)((int)Key.D0 + (key[0] - '0'));
+        }
+
+        if (key.Length == 1 && char.IsLetter(key[0]))
+        {
+            return (Key)((int)Key.A + (char.ToUpperInvariant(key[0]) - 'A'));
+        }
+
+        return key switch
+        {
+            "-" => Key.OemMinus,
+            "=" => Key.OemPlus,
+            _ => Key.None
+        };
     }
 
     public static bool TryParse(string shortcut, out uint modifiers, out uint virtualKey, out string error)
@@ -150,6 +204,12 @@ public sealed class HotkeyService : IDisposable
         Key key,
         ICollection<string> errors)
     {
+        if (key == Key.None)
+        {
+            errors.Add($"{actionName}：键位无效。");
+            return;
+        }
+
         var virtualKey = (uint)KeyInterop.VirtualKeyFromKey(key);
         if (!RegisterHotKey(_windowHandle, id, ModNoRepeat, virtualKey))
         {
