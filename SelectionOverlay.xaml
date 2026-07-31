@@ -165,6 +165,37 @@
                             Style="{StaticResource ToolbarButtonStyle}"
                             Click="ShadowButton_Click"
                             ToolTip="切换截图阴影"/>
+                    <Border x:Name="QrResultPanel"
+                            Visibility="Collapsed"
+                            MaxWidth="420"
+                            Height="32"
+                            Margin="5,0,0,0"
+                            Padding="9,0,3,0"
+                            CornerRadius="7"
+                            Background="#334A5D7D"
+                            VerticalAlignment="Center">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="QrResultText"
+                                       MinWidth="80"
+                                       MaxWidth="320"
+                                       VerticalAlignment="Center"
+                                       Foreground="#FFF7FAFF"
+                                       TextTrimming="CharacterEllipsis"
+                                       TextWrapping="NoWrap"/>
+                            <Button x:Name="QrCopyButton"
+                                    Grid.Column="1"
+                                    Content="复制"
+                                    Margin="5,0,0,0"
+                                    Padding="8,4"
+                                    Style="{StaticResource ToolbarButtonStyle}"
+                                    Click="QrCopyButton_Click"
+                                    ToolTip="复制二维码解析内容"/>
+                        </Grid>
+                    </Border>
                 </StackPanel>
             </Border>
 
@@ -459,7 +490,7 @@
                             Style="{StaticResource ToolbarButtonStyle}"
                             Click="ArrowStrokePreset_Click"/>
                     <TextBlock x:Name="ArrowStrokeWidthText"
-                               Text="4 像素"
+                               Text="2 像素"
                                Width="54"
                                VerticalAlignment="Center"
                                Foreground="#FF8DB9FF"/>
@@ -625,6 +656,239 @@
                 </ScrollViewer>
             </Border>
 
+            <Border x:Name="MosaicStylePanel"
+                    Visibility="Collapsed"
+                    Padding="10,8"
+                    CornerRadius="10"
+                    Background="#F21B2230"
+                    BorderBrush="#334D5C75"
+                    BorderThickness="1"
+                    Cursor="Arrow">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="马赛克"
+                               Margin="2,0,10,0"
+                               VerticalAlignment="Center"
+                               Foreground="White"
+                               FontWeight="SemiBold"/>
+                    <TextBlock Text="类型"
+                               VerticalAlignment="Center"
+                               Foreground="#FFB8C4D8"/>
+                    <ComboBox x:Name="MosaicTypeComboBox"
+                              Width="112"
+                              Height="30"
+                              Margin="6,0,0,0"
+                              SelectedIndex="0"
+                              SelectionChanged="MosaicTypeComboBox_SelectionChanged">
+                        <ComboBoxItem Content="像素马赛克" Tag="Pixel"/>
+                        <ComboBoxItem Content="模糊马赛克" Tag="Blur"/>
+                    </ComboBox>
+                    <StackPanel x:Name="MosaicSizeSettings"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center">
+                        <Border Width="1" Margin="8,4" Background="#334D5C75"/>
+                        <TextBlock Text="马赛克大小"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FFB8C4D8"/>
+                        <Slider x:Name="MosaicSizeSlider"
+                                Width="150"
+                                Margin="8,0,5,0"
+                                Minimum="4"
+                                Maximum="64"
+                                Value="12"
+                                TickFrequency="1"
+                                IsSnapToTickEnabled="True"
+                                ValueChanged="MosaicSizeSlider_ValueChanged"/>
+                        <TextBlock x:Name="MosaicSizeText"
+                                   Text="12 像素"
+                                   Width="58"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FF8DB9FF"/>
+                        <TextBlock x:Name="MosaicSizeHint"
+                                   Text="数值越大，像素块越大"
+                                   Margin="8,0,2,0"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FF8A96AA"
+                                   FontSize="11"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="BrushStylePanel"
+                    Visibility="Collapsed"
+                    Padding="10,8"
+                    CornerRadius="10"
+                    Background="#F21B2230"
+                    BorderBrush="#334D5C75"
+                    BorderThickness="1"
+                    Cursor="Arrow">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="画笔"
+                               Margin="2,0,10,0"
+                               VerticalAlignment="Center"
+                               Foreground="White"
+                               FontWeight="SemiBold"/>
+                    <TextBlock Text="大小"
+                               VerticalAlignment="Center"
+                               Foreground="#FFB8C4D8"/>
+                    <Button Content="1" Tag="1" Margin="5,0,0,0" Style="{StaticResource ToolbarButtonStyle}" Click="BrushSizePreset_Click"/>
+                    <Button Content="2" Tag="2" Style="{StaticResource ToolbarButtonStyle}" Click="BrushSizePreset_Click"/>
+                    <Button Content="4" Tag="4" Style="{StaticResource ToolbarButtonStyle}" Click="BrushSizePreset_Click"/>
+                    <Button Content="8" Tag="8" Style="{StaticResource ToolbarButtonStyle}" Click="BrushSizePreset_Click"/>
+                    <Button Content="16" Tag="16" Style="{StaticResource ToolbarButtonStyle}" Click="BrushSizePreset_Click"/>
+                    <TextBlock x:Name="BrushSizeText"
+                               Text="4 像素"
+                               Width="58"
+                               VerticalAlignment="Center"
+                               Foreground="#FF8DB9FF"/>
+                    <Border Width="1" Margin="8,4" Background="#334D5C75"/>
+                    <TextBlock Text="主题色"
+                               VerticalAlignment="Center"
+                               Foreground="#FFB8C4D8"/>
+                    <ComboBox x:Name="BrushColorComboBox"
+                              Width="72"
+                              Height="30"
+                              Margin="6,0,0,0"
+                              SelectedIndex="0"
+                              SelectionChanged="BrushColorComboBox_SelectionChanged">
+                        <ComboBoxItem Content="红" Tag="#FFFF3B30"/>
+                        <ComboBoxItem Content="橙" Tag="#FFFF9500"/>
+                        <ComboBoxItem Content="黄" Tag="#FFFFCC00"/>
+                        <ComboBoxItem Content="绿" Tag="#FF34C759"/>
+                        <ComboBoxItem Content="蓝" Tag="#FF007AFF"/>
+                        <ComboBoxItem Content="紫" Tag="#FFAF52DE"/>
+                        <ComboBoxItem Content="黑" Tag="#FF111111"/>
+                        <ComboBoxItem Content="白" Tag="#FFFFFFFF"/>
+                    </ComboBox>
+                    <Button Content="自定义"
+                            Margin="5,0,0,0"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="BrushCustomColor_Click"/>
+                    <Border x:Name="BrushColorPreview"
+                            Width="18"
+                            Height="18"
+                            Margin="3,0,0,0"
+                            CornerRadius="4"
+                            Background="#FFFF3B30"
+                            BorderBrush="#66FFFFFF"
+                            BorderThickness="1"/>
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="WatermarkStylePanel"
+                    Visibility="Collapsed"
+                    Padding="10,8"
+                    CornerRadius="10"
+                    Background="#F21B2230"
+                    BorderBrush="#334D5C75"
+                    BorderThickness="1"
+                    Cursor="Arrow">
+                <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Disabled"
+                              MaxWidth="1120">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="水印"
+                                   Margin="2,0,10,0"
+                                   VerticalAlignment="Center"
+                                   Foreground="White"
+                                   FontWeight="SemiBold"/>
+                        <CheckBox x:Name="WatermarkVisibilityCheckBox"
+                                  Content="显示水印"
+                                  Margin="0,0,8,0"
+                                  VerticalAlignment="Center"
+                                  Foreground="#FFF7FAFF"
+                                  IsChecked="False"
+                                  Checked="WatermarkVisibilityCheckBox_Changed"
+                                  Unchecked="WatermarkVisibilityCheckBox_Changed"/>
+                        <TextBlock Text="文案"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FFB8C4D8"/>
+                        <TextBox x:Name="WatermarkTextBox"
+                                 Width="150"
+                                 Height="30"
+                                 Margin="6,0,0,0"
+                                 Padding="7,4"
+                                 MaxLength="16"
+                                 Text="浮光"
+                                 VerticalContentAlignment="Center"
+                                 TextChanged="WatermarkTextBox_TextChanged"
+                                 ToolTip="最多输入 16 个汉字"/>
+                        <TextBlock x:Name="WatermarkLengthText"
+                                   Text="2/16"
+                                   Width="42"
+                                   Margin="5,0,0,0"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FF8DB9FF"/>
+                        <Border Width="1" Margin="7,4" Background="#334D5C75"/>
+                        <TextBlock Text="透明度"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FFB8C4D8"/>
+                        <Slider x:Name="WatermarkTransparencySlider"
+                                Width="110"
+                                Margin="7,0,4,0"
+                                Minimum="0"
+                                Maximum="100"
+                                Value="85"
+                                TickFrequency="1"
+                                IsSnapToTickEnabled="True"
+                                ValueChanged="WatermarkTransparencySlider_ValueChanged"/>
+                        <TextBlock x:Name="WatermarkTransparencyText"
+                                   Text="85%"
+                                   Width="42"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FF8DB9FF"/>
+                        <Border Width="1" Margin="7,4" Background="#334D5C75"/>
+                        <TextBlock Text="倾斜角度"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FFB8C4D8"/>
+                        <Slider x:Name="WatermarkAngleSlider"
+                                Width="120"
+                                Margin="7,0,4,0"
+                                Minimum="-90"
+                                Maximum="90"
+                                Value="45"
+                                TickFrequency="1"
+                                IsSnapToTickEnabled="True"
+                                ValueChanged="WatermarkAngleSlider_ValueChanged"/>
+                        <TextBlock x:Name="WatermarkAngleText"
+                                   Text="45°"
+                                   Width="42"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FF8DB9FF"/>
+                        <Border Width="1" Margin="7,4" Background="#334D5C75"/>
+                        <TextBlock Text="颜色"
+                                   VerticalAlignment="Center"
+                                   Foreground="#FFB8C4D8"/>
+                        <ComboBox x:Name="WatermarkColorComboBox"
+                                  Width="72"
+                                  Height="30"
+                                  Margin="6,0,0,0"
+                                  SelectedIndex="6"
+                                  SelectionChanged="WatermarkColorComboBox_SelectionChanged">
+                            <ComboBoxItem Content="红" Tag="#FFFF3B30"/>
+                            <ComboBoxItem Content="橙" Tag="#FFFF9500"/>
+                            <ComboBoxItem Content="黄" Tag="#FFFFCC00"/>
+                            <ComboBoxItem Content="绿" Tag="#FF34C759"/>
+                            <ComboBoxItem Content="蓝" Tag="#FF007AFF"/>
+                            <ComboBoxItem Content="紫" Tag="#FFAF52DE"/>
+                            <ComboBoxItem Content="黑" Tag="#FF111111"/>
+                            <ComboBoxItem Content="白" Tag="#FFFFFFFF"/>
+                        </ComboBox>
+                        <Button Content="自定义"
+                                Margin="5,0,0,0"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Click="WatermarkCustomColor_Click"/>
+                        <Border x:Name="WatermarkColorPreview"
+                                Width="18"
+                                Height="18"
+                                Margin="3,0,0,0"
+                                CornerRadius="4"
+                                Background="#FF111111"
+                                BorderBrush="#66FFFFFF"
+                                BorderThickness="1"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
             <Border x:Name="BottomToolbar"
                     Visibility="Collapsed"
                     Padding="7"
@@ -662,9 +926,21 @@
                                 Click="TextButton_Click"
                                 ToolTip="创建多行文案标注"/>
                         <Button Content="高亮" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
-                        <Button Content="马赛克" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
-                        <Button Content="画笔" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
-                        <Button Content="水印" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
+                        <Button x:Name="MosaicButton"
+                                Content="马赛克"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Click="MosaicButton_Click"
+                                ToolTip="框选像素或模糊马赛克区域"/>
+                        <Button x:Name="BrushButton"
+                                Content="画笔"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Click="BrushButton_Click"
+                                ToolTip="按住鼠标在截图范围内自由绘制"/>
+                        <Button x:Name="WatermarkButton"
+                                Content="水印"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Click="WatermarkButton_Click"
+                                ToolTip="设置整张截图的平铺水印"/>
                         <Button Content="全局设置" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
                         <Button x:Name="UndoButton"
                                 Content="撤销"

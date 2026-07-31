@@ -1,4 +1,6 @@
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -8,6 +10,8 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using Fuguang.Spike.Services;
 using Microsoft.Win32;
+using ZXing;
+using ZXing.Common;
 using Forms = System.Windows.Forms;
 
 namespace Fuguang.Spike;
@@ -60,6 +64,8 @@ public partial class SelectionOverlay : Window
     private bool _isSyncingRectangleStyleControls;
     private bool _isSyncingArrowStyleControls;
     private bool _isSyncingTextStyleControls;
+    private bool _isSyncingMosaicStyleControls;
+    private bool _isSyncingBrushStyleControls;
     private bool _isArrowPolylineCreating;
     private bool _isTextEditing;
     private bool _isUpdatingTextEditor;
@@ -75,13 +81,27 @@ public partial class SelectionOverlay : Window
     private double _ellipseFillTransparency = 100;
     private Color _ellipseStrokeColor = Color.FromRgb(255, 59, 48);
     private Color _ellipseFillColor = Color.FromRgb(255, 59, 48);
-    private double _arrowStrokeWidth = 4;
+    private double _arrowStrokeWidth = 2;
     private Color _arrowColor = Color.FromRgb(255, 59, 48);
     private ArrowHeadStyle _arrowHeadStyle = ArrowHeadStyle.Single;
     private double _textFontSize = 14;
     private Color _textColor = Color.FromRgb(255, 59, 48);
     private Color _textFillColor = Colors.Transparent;
     private double _textFillTransparency = 100;
+    private MosaicKind _mosaicKind = MosaicKind.Pixel;
+    private double _mosaicSize = 12;
+    private double _brushSize = 4;
+    private Color _brushColor = Color.FromRgb(255, 59, 48);
+    private bool _isWatermarkPanelOpen;
+    private bool _watermarkVisible;
+    private string _watermarkText = "浮光";
+    private double _watermarkTransparency = 85;
+    private double _watermarkAngle = 45;
+    private Color _watermarkColor = Color.FromRgb(17, 17, 17);
+    private bool _isSyncingWatermarkControls = true;
+    private Canvas? _liveWatermarkLayer;
+    private CancellationTokenSource? _qrDetectionCancellation;
+    private string? _qrCodeContent;
 
     public SelectionOverlay(
         ScreenCaptureResult capture,
@@ -89,6 +109,8 @@ public partial class SelectionOverlay : Window
         bool diagnosticsMode = false)
     {
         InitializeComponent();
+        _isSyncingWatermarkControls = false;
+        SyncWatermarkControls();
         if (diagnosticsMode)
         {
             ShowInTaskbar = true;
@@ -111,6 +133,12 @@ public partial class SelectionOverlay : Window
         CustomHeightTextBox.PreviewTextInput += PositiveIntegerTextBox_PreviewTextInput;
 
         Loaded += SelectionOverlay_Loaded;
+        Closed += (_, _) =>
+        {
+            _qrDetectionCancellation?.Cancel();
+            _qrDetectionCancellation?.Dispose();
+            _qrDetectionCancellation = null;
+        };
         SizeChanged += (_, _) =>
         {
             FullDimmer.Width = ActualWidth;
@@ -166,6 +194,9 @@ public partial class SelectionOverlay : Window
             || RectangleStylePanel.IsMouseOver
             || ArrowStylePanel.IsMouseOver
             || TextStylePanel.IsMouseOver
+            || MosaicStylePanel.IsMouseOver
+            || BrushStylePanel.IsMouseOver
+            || WatermarkStylePanel.IsMouseOver
             || SizePopup.IsMouseOver)
         {
             return;
@@ -188,6 +219,18 @@ public partial class SelectionOverlay : Window
             if (_isArrowPolylineCreating)
             {
                 CommitArrowPolylinePoint(point, finish: e.ClickCount >= 2);
+                e.Handled = true;
+                return;
+            }
+
+            var selectionResizeInteraction = HitTestSelection(point);
+            if (selectionResizeInteraction is not (SelectionInteraction.None or SelectionInteraction.Move))
+            {
+                _interaction = selectionResizeInteraction;
+                _boundsAtDragStart = _selectionBounds;
+                _pointerAnchor = point;
+                HideToolbars();
+                CaptureSurface.CaptureMouse();
                 e.Handled = true;
                 return;
             }
@@ -419,6 +462,14 @@ public partial class SelectionOverlay : Window
             {
                 SyncTextStyleControlsFromCurrentTarget();
             }
+            else if (hit.Tool == AnnotationTool.Mosaic)
+            {
+                SyncMosaicStyleControlsFromCurrentTarget();
+            }
+            else if (hit.Tool == AnnotationTool.Brush)
+            {
+                SyncBrushStyleControlsFromCurrentTarget();
+            }
             else
             {
                 SyncRectangleStyleControlsFromCurrentTarget();
@@ -427,7 +478,7 @@ public partial class SelectionOverlay : Window
             return true;
         }
 
-        if (_activeAnnotationTool is not (AnnotationTool.Rectangle or AnnotationTool.Ellipse or AnnotationTool.Arrow or AnnotationTool.Text))
+        if (_activeAnnotationTool is not (AnnotationTool.Rectangle or AnnotationTool.Ellipse or AnnotationTool.Arrow or AnnotationTool.Text or AnnotationTool.Mosaic or AnnotationTool.Brush))
         {
             _selectedRectangleId = null;
             RefreshRectangleAnnotationVisuals();
@@ -449,9 +500,13 @@ public partial class SelectionOverlay : Window
         _rectangleHistoryBeforeInteraction = CaptureRectangleSnapshot();
         _pointerAnchor = point;
         _arrowCreateDragged = false;
-        var style = _activeAnnotationTool == AnnotationTool.Arrow
-            ? new RectangleAnnotationStyle(_arrowStrokeWidth, _arrowColor, Colors.Transparent, 100)
-            : GetDefaultAnnotationStyle(_activeAnnotationTool);
+        var style = _activeAnnotationTool switch
+        {
+            AnnotationTool.Arrow => new RectangleAnnotationStyle(_arrowStrokeWidth, _arrowColor, Colors.Transparent, 100),
+            AnnotationTool.Mosaic => new RectangleAnnotationStyle(0, Colors.Transparent, Colors.Transparent, 100),
+            AnnotationTool.Brush => new RectangleAnnotationStyle(_brushSize, _brushColor, Colors.Transparent, 100),
+            _ => GetDefaultAnnotationStyle(_activeAnnotationTool)
+        };
         var annotation = new RectangleAnnotationState(
             Guid.NewGuid(),
             new Rect(point, point),
@@ -461,13 +516,15 @@ public partial class SelectionOverlay : Window
             style.FillTransparency,
             point,
             point,
-            _activeAnnotationTool == AnnotationTool.Arrow
+            _activeAnnotationTool is AnnotationTool.Arrow or AnnotationTool.Brush
                 ? [point, point]
                 : [],
             _arrowHeadStyle,
             _activeAnnotationTool,
             string.Empty,
-            0);
+            0,
+            _mosaicKind,
+            _mosaicSize);
         _rectangleAnnotations.Add(annotation);
         _selectedRectangleId = annotation.Id;
         _rectangleInteraction = RectangleInteraction.Create;
@@ -500,6 +557,31 @@ public partial class SelectionOverlay : Window
             return;
         }
 
+        if (selected.Tool == AnnotationTool.Brush)
+        {
+            var points = selected.Points.Length == 0
+                ? new List<System.Windows.Point> { _pointerAnchor }
+                : [.. selected.Points];
+            if ((points[^1] - point).Length >= 1)
+            {
+                points.Add(point);
+            }
+            else
+            {
+                points[^1] = point;
+            }
+
+            ReplaceRectangle(selected with
+            {
+                Start = points[0],
+                End = points[^1],
+                Points = [.. points],
+                Bounds = GetEditableBrushBounds(points)
+            });
+            RefreshRectangleAnnotationVisuals();
+            return;
+        }
+
         var bounds = NormalizeRect(_pointerAnchor, point);
         ReplaceRectangle(selected.Tool == AnnotationTool.Arrow
             ? selected with
@@ -522,7 +604,7 @@ public partial class SelectionOverlay : Window
         }
 
         var offset = point - _pointerAnchor;
-        if (selected.Tool == AnnotationTool.Arrow)
+        if (selected.Tool is AnnotationTool.Arrow or AnnotationTool.Brush)
         {
             var pointsAtDragStart = _arrowPointsAtDragStart.Length >= 2
                 ? _arrowPointsAtDragStart
@@ -548,7 +630,9 @@ public partial class SelectionOverlay : Window
                 Start = movedPoints[0],
                 End = movedPoints[^1],
                 Points = movedPoints,
-                Bounds = GetBoundsForPoints(movedPoints)
+                Bounds = selected.Tool == AnnotationTool.Brush
+                    ? GetEditableBrushBounds(movedPoints)
+                    : GetBoundsForPoints(movedPoints)
             });
             RefreshRectangleAnnotationVisuals();
             return;
@@ -637,7 +721,37 @@ public partial class SelectionOverlay : Window
             bottom = Math.Clamp(point.Y, top + minimumHeight, _selectionBounds.Bottom);
         }
 
-        ReplaceRectangle(selected with { Bounds = new Rect(left, top, right - left, bottom - top) });
+        var resizedBounds = new Rect(left, top, right - left, bottom - top);
+        if (selected.Tool == AnnotationTool.Brush)
+        {
+            var sourcePoints = _arrowPointsAtDragStart.Length >= 2
+                ? _arrowPointsAtDragStart
+                : selected.Points;
+            var sourceBounds = _rectangleBoundsAtDragStart;
+            var transformed = sourcePoints.Select(item =>
+            {
+                var normalizedX = sourceBounds.Width <= double.Epsilon
+                    ? 0.5
+                    : (item.X - sourceBounds.Left) / sourceBounds.Width;
+                var normalizedY = sourceBounds.Height <= double.Epsilon
+                    ? 0.5
+                    : (item.Y - sourceBounds.Top) / sourceBounds.Height;
+                return new System.Windows.Point(
+                    resizedBounds.Left + normalizedX * resizedBounds.Width,
+                    resizedBounds.Top + normalizedY * resizedBounds.Height);
+            }).ToArray();
+            ReplaceRectangle(selected with
+            {
+                Bounds = GetEditableBrushBounds(transformed),
+                Start = transformed[0],
+                End = transformed[^1],
+                Points = transformed
+            });
+        }
+        else
+        {
+            ReplaceRectangle(selected with { Bounds = resizedBounds });
+        }
         RefreshRectangleAnnotationVisuals();
     }
 
@@ -651,7 +765,7 @@ public partial class SelectionOverlay : Window
         var selected = FindSelectedRectangle();
         if (_rectangleInteraction == RectangleInteraction.Create
             && selected is not null
-            && (selected.Tool == AnnotationTool.Arrow
+            && (selected.Tool is AnnotationTool.Arrow or AnnotationTool.Brush
                 ? !HasValidArrowPath(selected.Points)
                 : selected.Bounds.Width < MinimumRectangleSize || selected.Bounds.Height < MinimumRectangleSize))
         {
@@ -716,7 +830,9 @@ public partial class SelectionOverlay : Window
             ArrowHeadStyle.Line,
             AnnotationTool.Text,
             string.Empty,
-            _textFontSize);
+            _textFontSize,
+            MosaicKind.Pixel,
+            12);
         _rectangleAnnotations.Add(annotation);
         _selectedRectangleId = annotation.Id;
         _isTextEditing = true;
@@ -1123,12 +1239,18 @@ public partial class SelectionOverlay : Window
 
     private RectangleAnnotationState? HitTestRectangleAnnotation(System.Windows.Point point)
     {
+        if (_hasConfirmedSelection && !_selectionBounds.Contains(point))
+        {
+            return null;
+        }
+
         for (var index = _rectangleAnnotations.Count - 1; index >= 0; index--)
         {
             var annotation = _rectangleAnnotations[index];
             var isHit = annotation.Tool switch
             {
                 AnnotationTool.Arrow => IsPointNearArrowPath(point, annotation),
+                AnnotationTool.Brush => IsPointNearArrowPath(point, annotation),
                 AnnotationTool.Ellipse => IsPointInsideEllipse(point, annotation.Bounds),
                 _ => annotation.Bounds.Contains(point)
             };
@@ -1178,6 +1300,11 @@ public partial class SelectionOverlay : Window
     {
         var selected = FindSelectedRectangle();
         if (selected is null)
+        {
+            return RectangleInteraction.None;
+        }
+
+        if (selected.Tool == AnnotationTool.Brush)
         {
             return RectangleInteraction.None;
         }
@@ -1240,8 +1367,45 @@ public partial class SelectionOverlay : Window
     private void RefreshRectangleAnnotationVisuals()
     {
         AnnotationCanvas.Children.Clear();
+        _liveWatermarkLayer = null;
         foreach (var annotation in _rectangleAnnotations)
         {
+            if (annotation.Tool == AnnotationTool.Mosaic)
+            {
+                var mosaic = CreateMosaicElement(
+                    _capture.Image,
+                    GetBitmapCrop(
+                        annotation.Bounds,
+                        ActualWidth,
+                        ActualHeight,
+                        _capture.Image.PixelWidth,
+                        _capture.Image.PixelHeight),
+                    annotation.Bounds.Width,
+                    annotation.Bounds.Height,
+                    annotation.MosaicKind,
+                    annotation.MosaicSize);
+                Canvas.SetLeft(mosaic, annotation.Bounds.Left);
+                Canvas.SetTop(mosaic, annotation.Bounds.Top);
+                AnnotationCanvas.Children.Add(mosaic);
+
+                if (annotation.Id == _selectedRectangleId)
+                {
+                    var outline = new Rectangle
+                    {
+                        Width = annotation.Bounds.Width,
+                        Height = annotation.Bounds.Height,
+                        Stroke = new SolidColorBrush(Color.FromRgb(105, 167, 255)),
+                        StrokeThickness = 1,
+                        StrokeDashArray = [4, 3],
+                        IsHitTestVisible = false
+                    };
+                    Canvas.SetLeft(outline, annotation.Bounds.Left);
+                    Canvas.SetTop(outline, annotation.Bounds.Top);
+                    AnnotationCanvas.Children.Add(outline);
+                }
+                continue;
+            }
+
             if (annotation.Tool == AnnotationTool.Text)
             {
                 if (_isTextEditing && annotation.Id == _selectedRectangleId)
@@ -1275,6 +1439,16 @@ public partial class SelectionOverlay : Window
                 continue;
             }
 
+            if (annotation.Tool == AnnotationTool.Brush)
+            {
+                AnnotationCanvas.Children.Add(CreateBrushPath(
+                    annotation.Points,
+                    annotation.StrokeWidth,
+                    annotation.StrokeColor,
+                    useDisplayStrokeWidth: true));
+                continue;
+            }
+
             var fill = annotation.FillColor;
             fill.A = (byte)Math.Clamp(
                 Math.Round(255 * (100 - annotation.FillTransparency) / 100),
@@ -1294,12 +1468,138 @@ public partial class SelectionOverlay : Window
             AnnotationCanvas.Children.Add(shape);
         }
 
+        RefreshLiveWatermarkLayer();
+
         PositionRectangleAnnotationHandles();
         SelectionHandles.Visibility = _hasConfirmedSelection
-            && _rectangleAnnotations.Count == 0
-            && _activeAnnotationTool == AnnotationTool.None
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    private static FrameworkElement CreateMosaicElement(
+        BitmapSource source,
+        Int32Rect crop,
+        double displayWidth,
+        double displayHeight,
+        MosaicKind kind,
+        double mosaicSize)
+    {
+        var cropped = new CroppedBitmap(source, crop);
+        cropped.Freeze();
+        BitmapSource displayedSource = kind == MosaicKind.Pixel
+            ? CreatePixelatedBitmap(cropped, Math.Max(1, (int)Math.Round(mosaicSize)))
+            : cropped;
+        var image = new Image
+        {
+            Source = displayedSource,
+            Width = Math.Max(1, displayWidth),
+            Height = Math.Max(1, displayHeight),
+            Stretch = Stretch.Fill,
+            IsHitTestVisible = false
+        };
+        RenderOptions.SetBitmapScalingMode(
+            image,
+            kind == MosaicKind.Pixel ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
+        if (kind == MosaicKind.Blur)
+        {
+            image.Effect = new BlurEffect
+            {
+                Radius = 14,
+                KernelType = KernelType.Gaussian,
+                RenderingBias = RenderingBias.Quality
+            };
+        }
+
+        return new Border
+        {
+            Width = Math.Max(1, displayWidth),
+            Height = Math.Max(1, displayHeight),
+            ClipToBounds = true,
+            Child = image,
+            IsHitTestVisible = false
+        };
+    }
+
+    private static Int32Rect GetBitmapCrop(
+        Rect bounds,
+        double coordinateWidth,
+        double coordinateHeight,
+        int bitmapWidth,
+        int bitmapHeight)
+    {
+        var scaleX = bitmapWidth / Math.Max(1, coordinateWidth);
+        var scaleY = bitmapHeight / Math.Max(1, coordinateHeight);
+        var x = Math.Clamp((int)Math.Floor(bounds.Left * scaleX), 0, bitmapWidth - 1);
+        var y = Math.Clamp((int)Math.Floor(bounds.Top * scaleY), 0, bitmapHeight - 1);
+        var right = Math.Clamp((int)Math.Ceiling(bounds.Right * scaleX), x + 1, bitmapWidth);
+        var bottom = Math.Clamp((int)Math.Ceiling(bounds.Bottom * scaleY), y + 1, bitmapHeight);
+        return new Int32Rect(x, y, right - x, bottom - y);
+    }
+
+    private static BitmapSource CreatePixelatedBitmap(BitmapSource source, int blockSize)
+    {
+        BitmapSource converted = source.Format == PixelFormats.Bgra32
+            ? source
+            : new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+        var width = converted.PixelWidth;
+        var height = converted.PixelHeight;
+        var stride = width * 4;
+        var pixels = new byte[stride * height];
+        converted.CopyPixels(pixels, stride, 0);
+
+        for (var top = 0; top < height; top += blockSize)
+        {
+            var bottom = Math.Min(height, top + blockSize);
+            for (var left = 0; left < width; left += blockSize)
+            {
+                var right = Math.Min(width, left + blockSize);
+                long blue = 0;
+                long green = 0;
+                long red = 0;
+                long alpha = 0;
+                var count = 0;
+                for (var y = top; y < bottom; y++)
+                {
+                    for (var x = left; x < right; x++)
+                    {
+                        var offset = y * stride + x * 4;
+                        blue += pixels[offset];
+                        green += pixels[offset + 1];
+                        red += pixels[offset + 2];
+                        alpha += pixels[offset + 3];
+                        count++;
+                    }
+                }
+
+                var averageBlue = (byte)(blue / Math.Max(1, count));
+                var averageGreen = (byte)(green / Math.Max(1, count));
+                var averageRed = (byte)(red / Math.Max(1, count));
+                var averageAlpha = (byte)(alpha / Math.Max(1, count));
+                for (var y = top; y < bottom; y++)
+                {
+                    for (var x = left; x < right; x++)
+                    {
+                        var offset = y * stride + x * 4;
+                        pixels[offset] = averageBlue;
+                        pixels[offset + 1] = averageGreen;
+                        pixels[offset + 2] = averageRed;
+                        pixels[offset + 3] = averageAlpha;
+                    }
+                }
+            }
+        }
+
+        var result = BitmapSource.Create(
+            width,
+            height,
+            source.DpiX,
+            source.DpiY,
+            PixelFormats.Bgra32,
+            null,
+            pixels,
+            stride);
+        result.Freeze();
+        return result;
     }
 
     private System.Windows.Shapes.Path CreateArrowPath(
@@ -1323,6 +1623,138 @@ public partial class SelectionOverlay : Window
             StrokeLineJoin = PenLineJoin.Round,
             IsHitTestVisible = false
         };
+    }
+
+    private System.Windows.Shapes.Path CreateBrushPath(
+        IReadOnlyList<System.Windows.Point> points,
+        double strokeWidth,
+        Color color,
+        bool useDisplayStrokeWidth)
+    {
+        var effectiveStrokeWidth = useDisplayStrokeWidth
+            ? GetDisplayStrokeWidth(strokeWidth)
+            : strokeWidth;
+        var geometry = new StreamGeometry();
+        var smoothedPoints = SmoothBrushPoints(
+            points,
+            Math.Max(1.5, effectiveStrokeWidth * 0.2));
+        if (smoothedPoints.Count > 0)
+        {
+            using var context = geometry.Open();
+            context.BeginFigure(smoothedPoints[0], isFilled: false, isClosed: false);
+            if (smoothedPoints.Count == 2)
+            {
+                context.LineTo(smoothedPoints[1], isStroked: true, isSmoothJoin: true);
+            }
+            else
+            {
+                for (var index = 0; index < smoothedPoints.Count - 1; index++)
+                {
+                    var previous = index == 0 ? smoothedPoints[index] : smoothedPoints[index - 1];
+                    var current = smoothedPoints[index];
+                    var next = smoothedPoints[index + 1];
+                    var following = index + 2 < smoothedPoints.Count
+                        ? smoothedPoints[index + 2]
+                        : next;
+                    var firstControl = current + (next - previous) / 6;
+                    var secondControl = next - (following - current) / 6;
+                    context.BezierTo(
+                        firstControl,
+                        secondControl,
+                        next,
+                        isStroked: true,
+                        isSmoothJoin: true);
+                }
+            }
+        }
+        geometry.Freeze();
+        return new System.Windows.Shapes.Path
+        {
+            Data = geometry,
+            Stroke = new SolidColorBrush(color),
+            StrokeThickness = effectiveStrokeWidth,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
+            IsHitTestVisible = false
+        };
+    }
+
+    private static IReadOnlyList<System.Windows.Point> SmoothBrushPoints(
+        IReadOnlyList<System.Windows.Point> points,
+        double minimumDistance)
+    {
+        if (points.Count <= 2)
+        {
+            return points;
+        }
+
+        var simplified = new List<System.Windows.Point> { points[0] };
+        for (var index = 1; index < points.Count - 1; index++)
+        {
+            if ((points[index] - simplified[^1]).Length >= minimumDistance)
+            {
+                simplified.Add(points[index]);
+            }
+        }
+
+        if ((points[^1] - simplified[^1]).Length > double.Epsilon)
+        {
+            simplified.Add(points[^1]);
+        }
+
+        if (simplified.Count <= 3)
+        {
+            return simplified;
+        }
+
+        var averaged = new List<System.Windows.Point>(simplified.Count)
+        {
+            simplified[0]
+        };
+        for (var index = 1; index < simplified.Count - 1; index++)
+        {
+            var previousPrevious = simplified[Math.Max(0, index - 2)];
+            var previous = simplified[index - 1];
+            var current = simplified[index];
+            var next = simplified[index + 1];
+            var nextNext = simplified[Math.Min(simplified.Count - 1, index + 2)];
+            averaged.Add(new System.Windows.Point(
+                (previousPrevious.X + previous.X * 2 + current.X * 4 + next.X * 2 + nextNext.X) / 10,
+                (previousPrevious.Y + previous.Y * 2 + current.Y * 4 + next.Y * 2 + nextNext.Y) / 10));
+        }
+        averaged.Add(simplified[^1]);
+
+        return ApplyChaikinSmoothing(averaged, iterations: 2);
+    }
+
+    private static IReadOnlyList<System.Windows.Point> ApplyChaikinSmoothing(
+        IReadOnlyList<System.Windows.Point> points,
+        int iterations)
+    {
+        IReadOnlyList<System.Windows.Point> current = points;
+        for (var iteration = 0; iteration < iterations && current.Count > 2; iteration++)
+        {
+            var next = new List<System.Windows.Point>(current.Count * 2)
+            {
+                current[0]
+            };
+            for (var index = 0; index < current.Count - 1; index++)
+            {
+                var start = current[index];
+                var end = current[index + 1];
+                next.Add(new System.Windows.Point(
+                    start.X * 0.75 + end.X * 0.25,
+                    start.Y * 0.75 + end.Y * 0.25));
+                next.Add(new System.Windows.Point(
+                    start.X * 0.25 + end.X * 0.75,
+                    start.Y * 0.25 + end.Y * 0.75));
+            }
+            next.Add(current[^1]);
+            current = next;
+        }
+
+        return current;
     }
 
     private static Border CreateTextAnnotationElement(
@@ -1351,6 +1783,72 @@ public partial class SelectionOverlay : Window
                 Padding = new Thickness(5, 3, 5, 3)
             }
         };
+    }
+
+    private Canvas CreateWatermarkLayer(
+        double width,
+        double height,
+        double fontSize,
+        double horizontalSpacing,
+        double verticalSpacing)
+    {
+        var layer = new Canvas
+        {
+            Width = Math.Max(1, width),
+            Height = Math.Max(1, height),
+            ClipToBounds = true,
+            IsHitTestVisible = false
+        };
+        var opacity = Math.Clamp((100 - _watermarkTransparency) / 100, 0, 1);
+        for (var y = -verticalSpacing; y <= height + verticalSpacing; y += verticalSpacing)
+        {
+            for (var x = -horizontalSpacing; x <= width + horizontalSpacing; x += horizontalSpacing)
+            {
+                var text = new TextBlock
+                {
+                    Text = _watermarkText,
+                    FontFamily = new FontFamily("Microsoft YaHei UI"),
+                    FontSize = fontSize,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = new SolidColorBrush(_watermarkColor),
+                    Opacity = opacity,
+                    RenderTransformOrigin = new System.Windows.Point(0.5, 0.5),
+                    RenderTransform = new RotateTransform(_watermarkAngle),
+                    IsHitTestVisible = false
+                };
+                Canvas.SetLeft(text, x);
+                Canvas.SetTop(text, y);
+                layer.Children.Add(text);
+            }
+        }
+
+        return layer;
+    }
+
+    private void RefreshLiveWatermarkLayer()
+    {
+        if (_liveWatermarkLayer is not null)
+        {
+            AnnotationCanvas.Children.Remove(_liveWatermarkLayer);
+            _liveWatermarkLayer = null;
+        }
+
+        if (!_watermarkVisible
+            || string.IsNullOrWhiteSpace(_watermarkText)
+            || _selectionBounds.IsEmpty)
+        {
+            return;
+        }
+
+        _liveWatermarkLayer = CreateWatermarkLayer(
+            _selectionBounds.Width,
+            _selectionBounds.Height,
+            GetDisplayFontSize(18),
+            GetDisplayLength(170),
+            GetDisplayLength(105));
+        Canvas.SetLeft(_liveWatermarkLayer, _selectionBounds.Left);
+        Canvas.SetTop(_liveWatermarkLayer, _selectionBounds.Top);
+        AnnotationCanvas.Children.Add(_liveWatermarkLayer);
     }
 
     private static Color GetFillColorWithTransparency(
@@ -1470,6 +1968,12 @@ public partial class SelectionOverlay : Window
             return;
         }
 
+        if (selected.Tool == AnnotationTool.Brush)
+        {
+            RectangleAnnotationHandles.Visibility = Visibility.Collapsed;
+            return;
+        }
+
         RectangleAnnotationHandles.Visibility = Visibility.Visible;
         if (selected.Tool == AnnotationTool.Arrow)
         {
@@ -1526,6 +2030,13 @@ public partial class SelectionOverlay : Window
         var scaleX = _capture.Image.PixelWidth / Math.Max(1, ActualWidth);
         var scaleY = _capture.Image.PixelHeight / Math.Max(1, ActualHeight);
         return Math.Max(6, pixelSize / Math.Max(0.1, (scaleX + scaleY) / 2));
+    }
+
+    private double GetDisplayLength(double pixelLength)
+    {
+        var scaleX = _capture.Image.PixelWidth / Math.Max(1, ActualWidth);
+        var scaleY = _capture.Image.PixelHeight / Math.Max(1, ActualHeight);
+        return pixelLength / Math.Max(0.1, (scaleX + scaleY) / 2);
     }
 
     private RectangleAnnotationState? FindSelectedRectangle()
@@ -1596,6 +2107,14 @@ public partial class SelectionOverlay : Window
         {
             SyncTextStyleControlsFromCurrentTarget();
         }
+        else if (FindSelectedRectangle()?.Tool == AnnotationTool.Mosaic)
+        {
+            SyncMosaicStyleControlsFromCurrentTarget();
+        }
+        else if (FindSelectedRectangle()?.Tool == AnnotationTool.Brush)
+        {
+            SyncBrushStyleControlsFromCurrentTarget();
+        }
         else
         {
             SyncRectangleStyleControlsFromCurrentTarget();
@@ -1632,7 +2151,7 @@ public partial class SelectionOverlay : Window
         _selectedRectangleId = null;
         CommitRectangleHistory(before);
         RefreshRectangleAnnotationVisuals();
-        SyncRectangleStyleControlsFromCurrentTarget();
+        SyncCurrentAnnotationStyleControls();
         UpdateHistoryButtons();
     }
 
@@ -1699,6 +2218,23 @@ public partial class SelectionOverlay : Window
         var minimumY = points.Min(item => item.Y);
         var maximumY = points.Max(item => item.Y);
         return new Rect(minimumX, minimumY, maximumX - minimumX, maximumY - minimumY);
+    }
+
+    private static Rect GetEditableBrushBounds(IReadOnlyList<System.Windows.Point> points)
+    {
+        var bounds = GetBoundsForPoints(points);
+        if (bounds.IsEmpty)
+        {
+            return bounds;
+        }
+
+        var width = Math.Max(MinimumRectangleSize, bounds.Width);
+        var height = Math.Max(MinimumRectangleSize, bounds.Height);
+        return new Rect(
+            bounds.Left - (width - bounds.Width) / 2,
+            bounds.Top - (height - bounds.Height) / 2,
+            width,
+            height);
     }
 
     private static bool HasValidArrowPath(IReadOnlyList<System.Windows.Point> points)
@@ -1891,6 +2427,20 @@ public partial class SelectionOverlay : Window
     {
         if (_hasConfirmedSelection)
         {
+            var selectionResizeInteraction = HitTestSelection(point);
+            if (selectionResizeInteraction is not (SelectionInteraction.None or SelectionInteraction.Move))
+            {
+                Cursor = selectionResizeInteraction switch
+                {
+                    SelectionInteraction.Left or SelectionInteraction.Right => Cursors.SizeWE,
+                    SelectionInteraction.Top or SelectionInteraction.Bottom => Cursors.SizeNS,
+                    SelectionInteraction.TopLeft or SelectionInteraction.BottomRight => Cursors.SizeNWSE,
+                    SelectionInteraction.TopRight or SelectionInteraction.BottomLeft => Cursors.SizeNESW,
+                    _ => Cursors.Cross
+                };
+                return;
+            }
+
             var rectangleInteraction = HitTestRectangleHandle(point);
             if (rectangleInteraction != RectangleInteraction.None)
             {
@@ -1911,7 +2461,7 @@ public partial class SelectionOverlay : Window
                 return;
             }
 
-            if (_activeAnnotationTool is AnnotationTool.Rectangle or AnnotationTool.Ellipse or AnnotationTool.Arrow or AnnotationTool.Text)
+            if (_activeAnnotationTool is AnnotationTool.Rectangle or AnnotationTool.Ellipse or AnnotationTool.Arrow or AnnotationTool.Text or AnnotationTool.Mosaic or AnnotationTool.Brush)
             {
                 Cursor = _activeAnnotationTool == AnnotationTool.Text && _selectionBounds.Contains(point)
                     ? Cursors.IBeam
@@ -1954,8 +2504,10 @@ public partial class SelectionOverlay : Window
         SelectionFrame.Width = _selectionBounds.Width;
         SelectionFrame.Height = _selectionBounds.Height;
         SelectionFrame.Visibility = Visibility.Visible;
+        AnnotationCanvas.Clip = new RectangleGeometry(_selectionBounds);
         UpdateDimmer();
         PositionSelectionHandles();
+        RefreshLiveWatermarkLayer();
     }
 
     private void UpdateDimmer()
@@ -1987,12 +2539,356 @@ public partial class SelectionOverlay : Window
         _selectedImage = CreateSelectedImage();
         _hasConfirmedSelection = true;
         SelectionSizeText.Text = $"{_selectedImage.PixelWidth} × {_selectedImage.PixelHeight}";
+        StartQrCodeDetection(_selectedImage);
         InstructionPanel.Visibility = Visibility.Collapsed;
         SelectionHandles.Visibility = Visibility.Visible;
         PositionSelectionHandles();
         ShowToolbars();
         UpdatePointerCursor(_lastPointerPosition);
         DiagnosticLog.Write($"截图选区已确认，尺寸：{_selectedImage.PixelWidth}×{_selectedImage.PixelHeight}，等待用户操作。");
+    }
+
+    private async void StartQrCodeDetection(BitmapSource image)
+    {
+        _qrDetectionCancellation?.Cancel();
+        _qrDetectionCancellation?.Dispose();
+        var cancellation = new CancellationTokenSource();
+        _qrDetectionCancellation = cancellation;
+        _qrCodeContent = null;
+        QrResultPanel.Visibility = Visibility.Collapsed;
+        QrResultText.Text = string.Empty;
+
+        try
+        {
+            var result = await Task.Run(
+                () => DecodeQrCode(image, cancellation.Token),
+                cancellation.Token);
+            if (cancellation.IsCancellationRequested || _qrDetectionCancellation != cancellation)
+            {
+                return;
+            }
+
+            _qrCodeContent = string.IsNullOrWhiteSpace(result) ? null : result;
+            if (_qrCodeContent is null)
+            {
+                QrResultPanel.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                QrResultText.Text = _qrCodeContent;
+                QrResultText.ToolTip = _qrCodeContent;
+                QrResultPanel.Visibility = Visibility.Visible;
+                DiagnosticLog.Write($"截图选区识别到二维码，内容长度：{_qrCodeContent.Length}。");
+            }
+
+            if (_hasConfirmedSelection)
+            {
+                ShowToolbars();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception error)
+        {
+            QrResultPanel.Visibility = Visibility.Collapsed;
+            DiagnosticLog.Write($"二维码识别失败：{error}");
+        }
+    }
+
+    private static string? DecodeQrCode(BitmapSource image, CancellationToken cancellationToken)
+    {
+        BitmapSource converted = image.Format == PixelFormats.Bgra32
+            ? image
+            : new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+        var stride = converted.PixelWidth * 4;
+        var pixels = new byte[stride * converted.PixelHeight];
+        converted.CopyPixels(pixels, stride, 0);
+
+        var cppResult = DecodeQrCodeWithCpp(
+            pixels,
+            converted.PixelWidth,
+            converted.PixelHeight);
+        if (!string.IsNullOrWhiteSpace(cppResult))
+        {
+            return cppResult;
+        }
+
+        var variants = CreateQrImageVariants(
+            pixels,
+            converted.PixelWidth,
+            converted.PixelHeight);
+        foreach (var variant in variants)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var luminance = new RGBLuminanceSource(
+                variant.Pixels,
+                variant.Width,
+                variant.Height,
+                RGBLuminanceSource.BitmapFormat.BGRA32);
+            var result = CreateQrReader(pureBarcode: false).Decode(luminance);
+            if (!string.IsNullOrWhiteSpace(result?.Text))
+            {
+                return result.Text;
+            }
+
+            if (variant.TryPureBarcode)
+            {
+                result = CreateQrReader(pureBarcode: true).Decode(luminance);
+                if (!string.IsNullOrWhiteSpace(result?.Text))
+                {
+                    return result.Text;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static string? DecodeQrCodeWithCpp(byte[] pixels, int width, int height)
+    {
+        var luminance = ConvertBgraToLuminance(pixels, width, height);
+        var image = new ZXingCpp.ImageView(
+            luminance,
+            width,
+            height,
+            ZXingCpp.ImageFormat.Lum);
+        foreach (var binarizer in new[]
+                 {
+                     ZXingCpp.Binarizer.GlobalHistogram,
+                     ZXingCpp.Binarizer.LocalAverage
+                 })
+        {
+            var reader = new ZXingCpp.BarcodeReader
+            {
+                Formats = ZXingCpp.BarcodeFormats.Parse("QRCode"),
+                TryHarder = true,
+                TryRotate = true,
+                TryInvert = true,
+                TryDownscale = true,
+                IsPure = false,
+                Binarizer = binarizer,
+                MaxNumberOfSymbols = 1
+            };
+            foreach (var barcode in reader.From(image))
+            {
+                if (barcode.IsValid && !string.IsNullOrWhiteSpace(barcode.Text))
+                {
+                    return barcode.Text;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static byte[] ConvertBgraToLuminance(byte[] pixels, int width, int height)
+    {
+        var luminance = new byte[width * height];
+        for (var sourceOffset = 0; sourceOffset < pixels.Length; sourceOffset += 4)
+        {
+            var blue = pixels[sourceOffset];
+            var green = pixels[sourceOffset + 1];
+            var red = pixels[sourceOffset + 2];
+            luminance[sourceOffset / 4] = (byte)((red * 77 + green * 150 + blue * 29 + 128) >> 8);
+        }
+
+        return luminance;
+    }
+
+    private static BarcodeReaderGeneric CreateQrReader(bool pureBarcode)
+    {
+        return new BarcodeReaderGeneric
+        {
+            AutoRotate = true,
+            Options = new DecodingOptions
+            {
+                TryHarder = true,
+                TryInverted = true,
+                PureBarcode = pureBarcode,
+                CharacterSet = "UTF-8",
+                PossibleFormats = [BarcodeFormat.QR_CODE]
+            }
+        };
+    }
+
+    private static IReadOnlyList<QrImageVariant> CreateQrImageVariants(
+        byte[] source,
+        int width,
+        int height)
+    {
+        var variants = new List<QrImageVariant>
+        {
+            new(source, width, height, false)
+        };
+        var padding = Math.Clamp(Math.Min(width, height) / 12, 8, 32);
+        var padded = AddWhiteBorder(source, width, height, padding);
+        var paddedWidth = width + padding * 2;
+        var paddedHeight = height + padding * 2;
+        variants.Add(new QrImageVariant(padded, paddedWidth, paddedHeight, true));
+
+        var minimumDimension = Math.Min(width, height);
+        var scale = minimumDimension < 220
+            ? 4
+            : minimumDimension < 420
+                ? 3
+                : minimumDimension < 800
+                    ? 2
+                    : 1;
+        while (scale > 1
+            && ((long)paddedWidth * scale > 4096
+                || (long)paddedHeight * scale > 4096
+                || (long)paddedWidth * paddedHeight * scale * scale > 16_000_000))
+        {
+            scale--;
+        }
+
+        if (scale > 1)
+        {
+            var enlarged = ResizeBgraNearestNeighbor(
+                padded,
+                paddedWidth,
+                paddedHeight,
+                scale);
+            var enlargedWidth = paddedWidth * scale;
+            var enlargedHeight = paddedHeight * scale;
+            variants.Add(new QrImageVariant(
+                enlarged,
+                enlargedWidth,
+                enlargedHeight,
+                true));
+            variants.Add(new QrImageVariant(
+                CreateHighContrastBgra(enlarged, enlargedWidth, enlargedHeight),
+                enlargedWidth,
+                enlargedHeight,
+                true));
+        }
+
+        variants.Add(new QrImageVariant(
+            CreateHighContrastBgra(padded, paddedWidth, paddedHeight),
+            paddedWidth,
+            paddedHeight,
+            true));
+        return variants;
+    }
+
+    private static byte[] AddWhiteBorder(
+        byte[] source,
+        int width,
+        int height,
+        int padding)
+    {
+        var targetWidth = width + padding * 2;
+        var targetHeight = height + padding * 2;
+        var result = new byte[targetWidth * targetHeight * 4];
+        for (var offset = 0; offset < result.Length; offset += 4)
+        {
+            result[offset] = 255;
+            result[offset + 1] = 255;
+            result[offset + 2] = 255;
+            result[offset + 3] = 255;
+        }
+
+        var sourceStride = width * 4;
+        var targetStride = targetWidth * 4;
+        for (var y = 0; y < height; y++)
+        {
+            Buffer.BlockCopy(
+                source,
+                y * sourceStride,
+                result,
+                (y + padding) * targetStride + padding * 4,
+                sourceStride);
+        }
+
+        return result;
+    }
+
+    private static byte[] ResizeBgraNearestNeighbor(
+        byte[] source,
+        int width,
+        int height,
+        int scale)
+    {
+        var targetWidth = width * scale;
+        var targetHeight = height * scale;
+        var result = new byte[targetWidth * targetHeight * 4];
+        for (var y = 0; y < targetHeight; y++)
+        {
+            var sourceY = y / scale;
+            for (var x = 0; x < targetWidth; x++)
+            {
+                var sourceX = x / scale;
+                var sourceOffset = (sourceY * width + sourceX) * 4;
+                var targetOffset = (y * targetWidth + x) * 4;
+                result[targetOffset] = source[sourceOffset];
+                result[targetOffset + 1] = source[sourceOffset + 1];
+                result[targetOffset + 2] = source[sourceOffset + 2];
+                result[targetOffset + 3] = source[sourceOffset + 3];
+            }
+        }
+
+        return result;
+    }
+
+    private static byte[] CreateHighContrastBgra(byte[] source, int width, int height)
+    {
+        var histogram = new int[256];
+        for (var offset = 0; offset < source.Length; offset += 4)
+        {
+            var gray = (source[offset] * 29 + source[offset + 1] * 150 + source[offset + 2] * 77) >> 8;
+            histogram[gray]++;
+        }
+
+        var total = width * height;
+        long weightedTotal = 0;
+        for (var value = 0; value < histogram.Length; value++)
+        {
+            weightedTotal += (long)value * histogram[value];
+        }
+
+        long backgroundWeight = 0;
+        var backgroundCount = 0;
+        var maximumVariance = double.MinValue;
+        var threshold = 128;
+        for (var value = 0; value < histogram.Length; value++)
+        {
+            backgroundCount += histogram[value];
+            if (backgroundCount == 0)
+            {
+                continue;
+            }
+
+            var foregroundCount = total - backgroundCount;
+            if (foregroundCount == 0)
+            {
+                break;
+            }
+
+            backgroundWeight += (long)value * histogram[value];
+            var backgroundMean = (double)backgroundWeight / backgroundCount;
+            var foregroundMean = (double)(weightedTotal - backgroundWeight) / foregroundCount;
+            var difference = backgroundMean - foregroundMean;
+            var variance = (double)backgroundCount * foregroundCount * difference * difference;
+            if (variance > maximumVariance)
+            {
+                maximumVariance = variance;
+                threshold = value;
+            }
+        }
+
+        var result = new byte[source.Length];
+        for (var offset = 0; offset < source.Length; offset += 4)
+        {
+            var gray = (source[offset] * 29 + source[offset + 1] * 150 + source[offset + 2] * 77) >> 8;
+            var value = gray <= threshold ? (byte)0 : (byte)255;
+            result[offset] = value;
+            result[offset + 1] = value;
+            result[offset + 2] = value;
+            result[offset + 3] = 255;
+        }
+
+        return result;
     }
 
     private BitmapSource CreateSelectedImage()
@@ -2047,7 +2943,7 @@ public partial class SelectionOverlay : Window
             CornerRadius = _isRounded ? new CornerRadius(14) : new CornerRadius(0),
             Background = new ImageBrush(selectedImage),
             ClipToBounds = true,
-            Child = CreateOutputAnnotationCanvas(selectedImage.PixelWidth, selectedImage.PixelHeight)
+            Child = CreateOutputAnnotationCanvas(selectedImage)
         };
         ((ImageBrush)imageBorder.Background).Stretch = Stretch.Fill;
 
@@ -2078,8 +2974,10 @@ public partial class SelectionOverlay : Window
         return rendered;
     }
 
-    private Canvas CreateOutputAnnotationCanvas(int outputWidth, int outputHeight)
+    private Canvas CreateOutputAnnotationCanvas(BitmapSource selectedImage)
     {
+        var outputWidth = selectedImage.PixelWidth;
+        var outputHeight = selectedImage.PixelHeight;
         var canvas = new Canvas
         {
             Width = outputWidth,
@@ -2097,6 +2995,31 @@ public partial class SelectionOverlay : Window
         var scaleY = outputHeight / _selectionBounds.Height;
         foreach (var annotation in _rectangleAnnotations)
         {
+            if (annotation.Tool == AnnotationTool.Mosaic)
+            {
+                var relativeBounds = new Rect(
+                    annotation.Bounds.Left - _selectionBounds.Left,
+                    annotation.Bounds.Top - _selectionBounds.Top,
+                    annotation.Bounds.Width,
+                    annotation.Bounds.Height);
+                var mosaic = CreateMosaicElement(
+                    selectedImage,
+                    GetBitmapCrop(
+                        relativeBounds,
+                        _selectionBounds.Width,
+                        _selectionBounds.Height,
+                        outputWidth,
+                        outputHeight),
+                    annotation.Bounds.Width * scaleX,
+                    annotation.Bounds.Height * scaleY,
+                    annotation.MosaicKind,
+                    annotation.MosaicSize);
+                Canvas.SetLeft(mosaic, relativeBounds.Left * scaleX);
+                Canvas.SetTop(mosaic, relativeBounds.Top * scaleY);
+                canvas.Children.Add(mosaic);
+                continue;
+            }
+
             if (annotation.Tool == AnnotationTool.Text)
             {
                 var textElement = CreateTextAnnotationElement(
@@ -2133,6 +3056,21 @@ public partial class SelectionOverlay : Window
                 continue;
             }
 
+            if (annotation.Tool == AnnotationTool.Brush)
+            {
+                var points = annotation.Points
+                    .Select(item => new System.Windows.Point(
+                        (item.X - _selectionBounds.Left) * scaleX,
+                        (item.Y - _selectionBounds.Top) * scaleY))
+                    .ToArray();
+                canvas.Children.Add(CreateBrushPath(
+                    points,
+                    annotation.StrokeWidth,
+                    annotation.StrokeColor,
+                    useDisplayStrokeWidth: false));
+                continue;
+            }
+
             var fill = annotation.FillColor;
             fill.A = (byte)Math.Clamp(
                 Math.Round(255 * (100 - annotation.FillTransparency) / 100),
@@ -2152,6 +3090,16 @@ public partial class SelectionOverlay : Window
             canvas.Children.Add(shape);
         }
 
+        if (_watermarkVisible && !string.IsNullOrWhiteSpace(_watermarkText))
+        {
+            canvas.Children.Add(CreateWatermarkLayer(
+                outputWidth,
+                outputHeight,
+                18,
+                170,
+                105));
+        }
+
         return canvas;
     }
 
@@ -2168,10 +3116,22 @@ public partial class SelectionOverlay : Window
         TextStylePanel.Visibility = _activeAnnotationTool == AnnotationTool.Text
             ? Visibility.Visible
             : Visibility.Collapsed;
+        MosaicStylePanel.Visibility = _activeAnnotationTool == AnnotationTool.Mosaic
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        BrushStylePanel.Visibility = _activeAnnotationTool == AnnotationTool.Brush
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        WatermarkStylePanel.Visibility = _isWatermarkPanelOpen
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         AnnotationStyleTitle.Text = _activeAnnotationTool == AnnotationTool.Ellipse ? "圆形" : "矩形";
         RectangleStylePanel.MaxWidth = Math.Max(280, ActualWidth - 24);
         ArrowStylePanel.MaxWidth = Math.Max(280, ActualWidth - 24);
         TextStylePanel.MaxWidth = Math.Max(280, ActualWidth - 24);
+        MosaicStylePanel.MaxWidth = Math.Max(280, ActualWidth - 24);
+        BrushStylePanel.MaxWidth = Math.Max(280, ActualWidth - 24);
+        WatermarkStylePanel.MaxWidth = Math.Max(280, ActualWidth - 24);
         BottomToolbarScroller.Width = Math.Max(280, Math.Min(ActualWidth - 24, 1320));
         UpdateLayout();
 
@@ -2228,7 +3188,13 @@ public partial class SelectionOverlay : Window
                 ? ArrowStylePanel
                 : TextStylePanel.Visibility == Visibility.Visible
                     ? TextStylePanel
-                    : null;
+                    : MosaicStylePanel.Visibility == Visibility.Visible
+                        ? MosaicStylePanel
+                        : BrushStylePanel.Visibility == Visibility.Visible
+                            ? BrushStylePanel
+                            : WatermarkStylePanel.Visibility == Visibility.Visible
+                                ? WatermarkStylePanel
+                                : null;
         if (stylePanel is not null)
         {
             var panelX = GetToolbarHorizontalPosition(stylePanel.ActualWidth, screenPadding);
@@ -2262,6 +3228,9 @@ public partial class SelectionOverlay : Window
         RectangleStylePanel.Visibility = Visibility.Collapsed;
         ArrowStylePanel.Visibility = Visibility.Collapsed;
         TextStylePanel.Visibility = Visibility.Collapsed;
+        MosaicStylePanel.Visibility = Visibility.Collapsed;
+        BrushStylePanel.Visibility = Visibility.Collapsed;
+        WatermarkStylePanel.Visibility = Visibility.Collapsed;
         TopToolbar.UpdateLayout();
         Canvas.SetLeft(TopToolbar, Math.Max(12, (ActualWidth - TopToolbar.ActualWidth) / 2));
         Canvas.SetTop(TopToolbar, 18);
@@ -2274,6 +3243,9 @@ public partial class SelectionOverlay : Window
         RectangleStylePanel.Visibility = Visibility.Collapsed;
         ArrowStylePanel.Visibility = Visibility.Collapsed;
         TextStylePanel.Visibility = Visibility.Collapsed;
+        MosaicStylePanel.Visibility = Visibility.Collapsed;
+        BrushStylePanel.Visibility = Visibility.Collapsed;
+        WatermarkStylePanel.Visibility = Visibility.Collapsed;
     }
 
     private void ResetSelection()
@@ -2575,6 +3547,46 @@ public partial class SelectionOverlay : Window
         ToggleAnnotationTool(AnnotationTool.Text);
     }
 
+    private void MosaicButton_Click(object sender, RoutedEventArgs e)
+    {
+        ToggleAnnotationTool(AnnotationTool.Mosaic);
+    }
+
+    private void BrushButton_Click(object sender, RoutedEventArgs e)
+    {
+        ToggleAnnotationTool(AnnotationTool.Brush);
+    }
+
+    private void WatermarkButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isTextEditing)
+        {
+            FinishTextEditing();
+        }
+
+        if (_isArrowPolylineCreating)
+        {
+            FinishArrowPolylineCreation(includePreview: true);
+        }
+
+        _isWatermarkPanelOpen = !_isWatermarkPanelOpen;
+        if (_isWatermarkPanelOpen)
+        {
+            _activeAnnotationTool = AnnotationTool.None;
+            _selectedRectangleId = null;
+            if (!_watermarkVisible && !string.IsNullOrWhiteSpace(_watermarkText))
+            {
+                _watermarkVisible = true;
+            }
+            SyncWatermarkControls();
+        }
+
+        UpdateAnnotationToolButtons();
+        RefreshRectangleAnnotationVisuals();
+        ShowToolbars();
+        CaptureSurface.Focus();
+    }
+
     private void ToggleAnnotationTool(AnnotationTool tool)
     {
         if (_isTextEditing)
@@ -2587,6 +3599,7 @@ public partial class SelectionOverlay : Window
             FinishArrowPolylineCreation(includePreview: true);
         }
 
+        _isWatermarkPanelOpen = false;
         _activeAnnotationTool = _activeAnnotationTool == tool ? AnnotationTool.None : tool;
         _selectedRectangleId = null;
         UpdateAnnotationToolButtons();
@@ -2598,6 +3611,14 @@ public partial class SelectionOverlay : Window
         else if (_activeAnnotationTool == AnnotationTool.Text)
         {
             SyncTextStyleControlsFromCurrentTarget();
+        }
+        else if (_activeAnnotationTool == AnnotationTool.Mosaic)
+        {
+            SyncMosaicStyleControlsFromCurrentTarget();
+        }
+        else if (_activeAnnotationTool == AnnotationTool.Brush)
+        {
+            SyncBrushStyleControlsFromCurrentTarget();
         }
         else
         {
@@ -2624,6 +3645,18 @@ public partial class SelectionOverlay : Window
             : Brushes.Transparent;
         TextButton.Content = _activeAnnotationTool == AnnotationTool.Text ? "文案 ✓" : "文案";
         TextButton.Background = _activeAnnotationTool == AnnotationTool.Text
+            ? new SolidColorBrush(Color.FromArgb(85, 52, 120, 246))
+            : Brushes.Transparent;
+        MosaicButton.Content = _activeAnnotationTool == AnnotationTool.Mosaic ? "马赛克 ✓" : "马赛克";
+        MosaicButton.Background = _activeAnnotationTool == AnnotationTool.Mosaic
+            ? new SolidColorBrush(Color.FromArgb(85, 52, 120, 246))
+            : Brushes.Transparent;
+        BrushButton.Content = _activeAnnotationTool == AnnotationTool.Brush ? "画笔 ✓" : "画笔";
+        BrushButton.Background = _activeAnnotationTool == AnnotationTool.Brush
+            ? new SolidColorBrush(Color.FromArgb(85, 52, 120, 246))
+            : Brushes.Transparent;
+        WatermarkButton.Content = _watermarkVisible ? "水印 ✓" : "水印";
+        WatermarkButton.Background = _isWatermarkPanelOpen || _watermarkVisible
             ? new SolidColorBrush(Color.FromArgb(85, 52, 120, 246))
             : Brushes.Transparent;
         AnnotationStyleTitle.Text = _activeAnnotationTool == AnnotationTool.Ellipse ? "圆形" : "矩形";
@@ -3054,6 +4087,9 @@ public partial class SelectionOverlay : Window
             || RectangleStylePanel.IsMouseOver
             || ArrowStylePanel.IsMouseOver
             || TextStylePanel.IsMouseOver
+            || MosaicStylePanel.IsMouseOver
+            || BrushStylePanel.IsMouseOver
+            || WatermarkStylePanel.IsMouseOver
             || !_selectionBounds.Contains(e.GetPosition(CaptureSurface)))
         {
             return;
@@ -3183,6 +4219,20 @@ public partial class SelectionOverlay : Window
 
     private void ApplyRectangleStyleToSessionDefaults(RectangleAnnotationState annotation)
     {
+        if (annotation.Tool == AnnotationTool.Brush)
+        {
+            _brushSize = annotation.StrokeWidth;
+            _brushColor = annotation.StrokeColor;
+            return;
+        }
+
+        if (annotation.Tool == AnnotationTool.Mosaic)
+        {
+            _mosaicKind = annotation.MosaicKind;
+            _mosaicSize = annotation.MosaicSize;
+            return;
+        }
+
         if (annotation.Tool == AnnotationTool.Text)
         {
             _textFontSize = annotation.FontSize;
@@ -3288,6 +4338,356 @@ public partial class SelectionOverlay : Window
         UpdateRectangleStyleFeedback();
     }
 
+    private void SyncCurrentAnnotationStyleControls()
+    {
+        var tool = FindSelectedRectangle()?.Tool ?? _activeAnnotationTool;
+        switch (tool)
+        {
+            case AnnotationTool.Arrow:
+                UpdateArrowStyleFeedback();
+                break;
+            case AnnotationTool.Text:
+                SyncTextStyleControlsFromCurrentTarget();
+                break;
+            case AnnotationTool.Mosaic:
+                SyncMosaicStyleControlsFromCurrentTarget();
+                break;
+            case AnnotationTool.Brush:
+                SyncBrushStyleControlsFromCurrentTarget();
+                break;
+            default:
+                SyncRectangleStyleControlsFromCurrentTarget();
+                break;
+        }
+    }
+
+    private void MosaicTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isSyncingMosaicStyleControls
+            || MosaicTypeComboBox?.SelectedItem is not ComboBoxItem item)
+        {
+            return;
+        }
+
+        var kind = string.Equals(item.Tag as string, "Blur", StringComparison.Ordinal)
+            ? MosaicKind.Blur
+            : MosaicKind.Pixel;
+        ApplyMosaicStyleChange(
+            annotation => annotation with { MosaicKind = kind },
+            () => _mosaicKind = kind);
+    }
+
+    private void BrushSizePreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button
+            || button.Tag is not string value
+            || !double.TryParse(value, out var size))
+        {
+            return;
+        }
+
+        var nextSize = Math.Clamp(size, 1, 64);
+        ApplyBrushStyleChange(
+            annotation => annotation with { StrokeWidth = nextSize },
+            () => _brushSize = nextSize);
+    }
+
+    private void WatermarkTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_isSyncingWatermarkControls || WatermarkTextBox is null)
+        {
+            return;
+        }
+
+        _watermarkText = WatermarkTextBox.Text;
+        _watermarkVisible = WatermarkVisibilityCheckBox?.IsChecked == true
+            && !string.IsNullOrWhiteSpace(_watermarkText);
+        UpdateWatermarkFeedback();
+        RefreshRectangleAnnotationVisuals();
+        UpdateAnnotationToolButtons();
+    }
+
+    private void WatermarkVisibilityCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isSyncingWatermarkControls || WatermarkVisibilityCheckBox is null)
+        {
+            return;
+        }
+
+        _watermarkVisible = WatermarkVisibilityCheckBox.IsChecked == true
+            && !string.IsNullOrWhiteSpace(_watermarkText);
+        RefreshRectangleAnnotationVisuals();
+        UpdateAnnotationToolButtons();
+    }
+
+    private void WatermarkTransparencySlider_ValueChanged(
+        object sender,
+        RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isSyncingWatermarkControls)
+        {
+            return;
+        }
+
+        _watermarkTransparency = Math.Clamp(Math.Round(e.NewValue), 0, 100);
+        UpdateWatermarkFeedback();
+        RefreshRectangleAnnotationVisuals();
+    }
+
+    private void WatermarkAngleSlider_ValueChanged(
+        object sender,
+        RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isSyncingWatermarkControls)
+        {
+            return;
+        }
+
+        _watermarkAngle = Math.Clamp(Math.Round(e.NewValue), -90, 90);
+        UpdateWatermarkFeedback();
+        RefreshRectangleAnnotationVisuals();
+    }
+
+    private void WatermarkColorComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isSyncingWatermarkControls)
+        {
+            return;
+        }
+
+        _watermarkColor = GetSelectedPaletteColor(WatermarkColorComboBox, _watermarkColor);
+        UpdateWatermarkFeedback();
+        RefreshRectangleAnnotationVisuals();
+    }
+
+    private void WatermarkCustomColor_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryChooseCustomColor(_watermarkColor, out var selected))
+        {
+            return;
+        }
+
+        _watermarkColor = selected;
+        _isSyncingWatermarkControls = true;
+        WatermarkColorComboBox.SelectedIndex = -1;
+        _isSyncingWatermarkControls = false;
+        UpdateWatermarkFeedback();
+        RefreshRectangleAnnotationVisuals();
+    }
+
+    private void SyncWatermarkControls()
+    {
+        if (WatermarkTextBox is null
+            || WatermarkVisibilityCheckBox is null
+            || WatermarkTransparencySlider is null
+            || WatermarkAngleSlider is null
+            || WatermarkColorComboBox is null)
+        {
+            return;
+        }
+
+        _isSyncingWatermarkControls = true;
+        WatermarkTextBox.Text = _watermarkText;
+        WatermarkVisibilityCheckBox.IsChecked = _watermarkVisible;
+        WatermarkTransparencySlider.Value = _watermarkTransparency;
+        WatermarkAngleSlider.Value = _watermarkAngle;
+        WatermarkColorComboBox.SelectedIndex =
+            FindPaletteColorIndex(WatermarkColorComboBox, _watermarkColor);
+        _isSyncingWatermarkControls = false;
+        UpdateWatermarkFeedback();
+    }
+
+    private void UpdateWatermarkFeedback()
+    {
+        if (WatermarkLengthText is null
+            || WatermarkTransparencyText is null
+            || WatermarkAngleText is null
+            || WatermarkColorPreview is null)
+        {
+            return;
+        }
+
+        WatermarkLengthText.Text = $"{_watermarkText.Length}/16";
+        WatermarkTransparencyText.Text = $"{_watermarkTransparency:0}%";
+        WatermarkAngleText.Text = $"{_watermarkAngle:0}°";
+        WatermarkColorPreview.Background = new SolidColorBrush(_watermarkColor);
+    }
+
+    private void BrushColorComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isSyncingBrushStyleControls)
+        {
+            return;
+        }
+
+        var nextColor = GetSelectedPaletteColor(BrushColorComboBox, GetCurrentBrushStyle().Color);
+        ApplyBrushStyleChange(
+            annotation => annotation with { StrokeColor = nextColor },
+            () => _brushColor = nextColor);
+    }
+
+    private void BrushCustomColor_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryChooseCustomColor(GetCurrentBrushStyle().Color, out var selected))
+        {
+            return;
+        }
+
+        ApplyBrushStyleChange(
+            annotation => annotation with { StrokeColor = selected },
+            () => _brushColor = selected);
+        _isSyncingBrushStyleControls = true;
+        BrushColorComboBox.SelectedIndex = -1;
+        _isSyncingBrushStyleControls = false;
+    }
+
+    private BrushAnnotationStyle GetCurrentBrushStyle()
+    {
+        var selected = FindSelectedRectangle();
+        return selected is { Tool: AnnotationTool.Brush }
+            ? new BrushAnnotationStyle(selected.StrokeWidth, selected.StrokeColor)
+            : new BrushAnnotationStyle(_brushSize, _brushColor);
+    }
+
+    private void ApplyBrushStyleChange(
+        Func<RectangleAnnotationState, RectangleAnnotationState> updateSelected,
+        Action updateDefault)
+    {
+        updateDefault();
+        var selected = FindSelectedRectangle();
+        if (selected is not { Tool: AnnotationTool.Brush })
+        {
+            UpdateBrushStyleFeedback();
+            return;
+        }
+
+        var before = CaptureRectangleSnapshot();
+        var updated = updateSelected(selected);
+        if (updated == selected)
+        {
+            UpdateBrushStyleFeedback();
+            return;
+        }
+
+        ReplaceRectangle(updated);
+        MoveRectangleToTop(updated.Id);
+        CommitRectangleHistory(before);
+        RefreshRectangleAnnotationVisuals();
+        SyncBrushStyleControlsFromCurrentTarget();
+        UpdateHistoryButtons();
+    }
+
+    private void SyncBrushStyleControlsFromCurrentTarget()
+    {
+        if (BrushSizeText is null || BrushColorComboBox is null || BrushColorPreview is null)
+        {
+            return;
+        }
+
+        var style = GetCurrentBrushStyle();
+        _isSyncingBrushStyleControls = true;
+        BrushColorComboBox.SelectedIndex = FindPaletteColorIndex(BrushColorComboBox, style.Color);
+        _isSyncingBrushStyleControls = false;
+        UpdateBrushStyleFeedback();
+    }
+
+    private void UpdateBrushStyleFeedback()
+    {
+        if (BrushSizeText is null || BrushColorPreview is null)
+        {
+            return;
+        }
+
+        var style = GetCurrentBrushStyle();
+        BrushSizeText.Text = $"{style.Size:0.#} 像素";
+        BrushColorPreview.Background = new SolidColorBrush(style.Color);
+    }
+
+    private void MosaicSizeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isSyncingMosaicStyleControls)
+        {
+            return;
+        }
+
+        var size = Math.Clamp(Math.Round(e.NewValue), 4, 64);
+        ApplyMosaicStyleChange(
+            annotation => annotation with { MosaicSize = size },
+            () => _mosaicSize = size);
+    }
+
+    private void ApplyMosaicStyleChange(
+        Func<RectangleAnnotationState, RectangleAnnotationState> updateSelected,
+        Action updateDefault)
+    {
+        updateDefault();
+        var selected = FindSelectedRectangle();
+        if (selected is not { Tool: AnnotationTool.Mosaic })
+        {
+            UpdateMosaicStyleFeedback();
+            return;
+        }
+
+        var before = CaptureRectangleSnapshot();
+        var updated = updateSelected(selected);
+        if (updated == selected)
+        {
+            UpdateMosaicStyleFeedback();
+            return;
+        }
+
+        ReplaceRectangle(updated);
+        MoveRectangleToTop(updated.Id);
+        CommitRectangleHistory(before);
+        RefreshRectangleAnnotationVisuals();
+        SyncMosaicStyleControlsFromCurrentTarget();
+        UpdateHistoryButtons();
+    }
+
+    private void SyncMosaicStyleControlsFromCurrentTarget()
+    {
+        if (MosaicTypeComboBox is null || MosaicSizeSlider is null)
+        {
+            return;
+        }
+
+        var selected = FindSelectedRectangle();
+        var kind = selected is { Tool: AnnotationTool.Mosaic }
+            ? selected.MosaicKind
+            : _mosaicKind;
+        var size = selected is { Tool: AnnotationTool.Mosaic }
+            ? selected.MosaicSize
+            : _mosaicSize;
+        _isSyncingMosaicStyleControls = true;
+        MosaicTypeComboBox.SelectedIndex = kind == MosaicKind.Blur ? 1 : 0;
+        MosaicSizeSlider.Value = size;
+        _isSyncingMosaicStyleControls = false;
+        UpdateMosaicStyleFeedback();
+    }
+
+    private void UpdateMosaicStyleFeedback()
+    {
+        if (MosaicSizeSettings is null
+            || MosaicSizeText is null
+            || MosaicSizeSlider is null
+            || MosaicSizeHint is null)
+        {
+            return;
+        }
+
+        var selected = FindSelectedRectangle();
+        var kind = selected is { Tool: AnnotationTool.Mosaic }
+            ? selected.MosaicKind
+            : _mosaicKind;
+        var size = selected is { Tool: AnnotationTool.Mosaic }
+            ? selected.MosaicSize
+            : _mosaicSize;
+        MosaicSizeText.Text = $"{size:0} 像素";
+        MosaicSizeSettings.Visibility = kind == MosaicKind.Pixel
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
     private static int FindPaletteColorIndex(ComboBox comboBox, Color color)
     {
         for (var index = 0; index < comboBox.Items.Count; index++)
@@ -3357,6 +4757,49 @@ public partial class SelectionOverlay : Window
         _hasShadow = !_hasShadow;
         SelectionShadow.Opacity = _hasShadow ? 0.75 : 0;
         ShadowButton.Content = _hasShadow ? "阴影：开" : "阴影：关";
+    }
+
+    private async void QrCopyButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(_qrCodeContent))
+        {
+            return;
+        }
+
+        Exception? lastError = null;
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                System.Windows.Clipboard.SetText(_qrCodeContent);
+                QrCopyButton.Content = "已复制";
+                QrCopyButton.IsEnabled = false;
+                await Task.Delay(1200);
+                if (!IsClosedOrClosing())
+                {
+                    QrCopyButton.Content = "复制";
+                    QrCopyButton.IsEnabled = true;
+                }
+                return;
+            }
+            catch (Exception error)
+            {
+                lastError = error;
+                await Task.Delay(80);
+            }
+        }
+
+        DiagnosticLog.Write($"复制二维码内容失败：{lastError}");
+        MessageBox.Show(
+            "复制失败，剪贴板正被占用，请稍后重试。",
+            "浮光",
+            MessageBoxButton.OK,
+            MessageBoxImage.Warning);
+    }
+
+    private bool IsClosedOrClosing()
+    {
+        return !IsLoaded || !IsVisible;
     }
 
     private void PinButton_Click(object sender, RoutedEventArgs e)
@@ -3490,6 +4933,9 @@ public partial class SelectionOverlay : Window
         EllipseButton.IsEnabled = !isProcessing;
         ArrowButton.IsEnabled = !isProcessing;
         TextButton.IsEnabled = !isProcessing;
+        MosaicButton.IsEnabled = !isProcessing;
+        BrushButton.IsEnabled = !isProcessing;
+        WatermarkButton.IsEnabled = !isProcessing;
         UpdateHistoryButtons();
         Cursor = isProcessing ? Cursors.Wait : Cursors.Cross;
     }
@@ -3648,7 +5094,15 @@ public partial class SelectionOverlay : Window
         Rectangle,
         Ellipse,
         Arrow,
-        Text
+        Text,
+        Mosaic,
+        Brush
+    }
+
+    private enum MosaicKind
+    {
+        Pixel,
+        Blur
     }
 
     private enum ArrowHeadStyle
@@ -3711,7 +5165,9 @@ public partial class SelectionOverlay : Window
         ArrowHeadStyle ArrowHeadStyle,
         AnnotationTool Tool,
         string Text,
-        double FontSize);
+        double FontSize,
+        MosaicKind MosaicKind,
+        double MosaicSize);
 
     private sealed record RectangleAnnotationStyle(
         double StrokeWidth,
@@ -3729,4 +5185,14 @@ public partial class SelectionOverlay : Window
         Color TextColor,
         Color FillColor,
         double FillTransparency);
+
+    private sealed record BrushAnnotationStyle(
+        double Size,
+        Color Color);
+
+    private sealed record QrImageVariant(
+        byte[] Pixels,
+        int Width,
+        int Height,
+        bool TryPureBarcode);
 }
