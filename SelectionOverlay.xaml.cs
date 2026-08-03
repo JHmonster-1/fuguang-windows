@@ -35,8 +35,14 @@ public partial class SelectionOverlay : Window
     private const double MinimumTextRegionWidth = 32;
     private const double TextRegionPadding = 10;
     private const double TextMeasurementSafetyPadding = 24;
+    private const int MagnifierSampleWidth = 22;
+    private const int MagnifierSampleHeight = 16;
+    private const double MagnifierPanelWidth = 224;
+    private const double MagnifierPanelHeight = 297;
+    private const double MagnifierPointerOffset = 18;
 
     private readonly ScreenCaptureResult _capture;
+    private readonly BitmapSource _captureBgra32;
     private readonly List<Ellipse> _selectionHandles = [];
     private readonly List<Ellipse> _rectangleAnnotationHandles = [];
     private readonly List<RectangleAnnotationState> _rectangleAnnotations = [];
@@ -102,6 +108,8 @@ public partial class SelectionOverlay : Window
     private Canvas? _liveWatermarkLayer;
     private CancellationTokenSource? _qrDetectionCancellation;
     private string? _qrCodeContent;
+    private Color _magnifierColor = Colors.Black;
+    private bool _magnifierUsesRgb;
 
     public SelectionOverlay(
         ScreenCaptureResult capture,
@@ -117,6 +125,13 @@ public partial class SelectionOverlay : Window
         }
 
         _capture = capture;
+        _captureBgra32 = capture.Image.Format == PixelFormats.Bgra32
+            ? capture.Image
+            : new FormatConvertedBitmap(capture.Image, PixelFormats.Bgra32, null, 0);
+        if (_captureBgra32.CanFreeze)
+        {
+            _captureBgra32.Freeze();
+        }
         _isRounded = initialRounded;
         DesktopImage.Source = capture.Image;
         ApplyRoundedAppearance();
@@ -155,6 +170,7 @@ public partial class SelectionOverlay : Window
             {
                 PositionInitialToolbar();
                 PositionInstruction();
+                UpdateMagnifier(_lastPointerPosition);
             }
         };
     }
@@ -172,6 +188,8 @@ public partial class SelectionOverlay : Window
         ScreenMaximumText.Text = $"当前屏幕最大 {_capture.Image.PixelWidth} × {_capture.Image.PixelHeight}";
         PositionInitialToolbar();
         PositionInstruction();
+        _lastPointerPosition = ClampPoint(Mouse.GetPosition(CaptureSurface));
+        UpdateMagnifier(_lastPointerPosition);
         Activate();
         Focus();
     }
@@ -204,6 +222,7 @@ public partial class SelectionOverlay : Window
 
         var point = ClampPoint(e.GetPosition(CaptureSurface));
         _lastPointerPosition = point;
+        UpdateMagnifier(point);
         SizePopup.IsOpen = false;
 
         if (_fixedPixelSize is not null && !_hasConfirmedSelection)
@@ -282,6 +301,7 @@ public partial class SelectionOverlay : Window
     {
         var point = ClampPoint(e.GetPosition(CaptureSurface));
         _lastPointerPosition = point;
+        UpdateMagnifier(point);
 
         if (_isArrowPolylineCreating && _rectangleInteraction == RectangleInteraction.None)
         {
@@ -2513,6 +2533,15 @@ public partial class SelectionOverlay : Window
     private void UpdateDimmer()
     {
         FullDimmer.Visibility = Visibility.Collapsed;
+        if (!_hasConfirmedSelection && _interaction != SelectionInteraction.Create)
+        {
+            DimTop.Visibility = Visibility.Collapsed;
+            DimBottom.Visibility = Visibility.Collapsed;
+            DimLeft.Visibility = Visibility.Collapsed;
+            DimRight.Visibility = Visibility.Collapsed;
+            return;
+        }
+
         SetDimmer(DimTop, 0, 0, ActualWidth, _selectionBounds.Top);
         SetDimmer(DimBottom, 0, _selectionBounds.Bottom, ActualWidth, Math.Max(0, ActualHeight - _selectionBounds.Bottom));
         SetDimmer(DimLeft, 0, _selectionBounds.Top, _selectionBounds.Left, _selectionBounds.Height);
@@ -2538,6 +2567,8 @@ public partial class SelectionOverlay : Window
 
         _selectedImage = CreateSelectedImage();
         _hasConfirmedSelection = true;
+        MagnifierPanel.Visibility = Visibility.Collapsed;
+        UpdateDimmer();
         SelectionSizeText.Text = $"{_selectedImage.PixelWidth} × {_selectedImage.PixelHeight}";
         StartQrCodeDetection(_selectedImage);
         InstructionPanel.Visibility = Visibility.Collapsed;
@@ -3132,55 +3163,63 @@ public partial class SelectionOverlay : Window
         MosaicStylePanel.MaxWidth = Math.Max(280, ActualWidth - 24);
         BrushStylePanel.MaxWidth = Math.Max(280, ActualWidth - 24);
         WatermarkStylePanel.MaxWidth = Math.Max(280, ActualWidth - 24);
-        BottomToolbarScroller.Width = Math.Max(280, Math.Min(ActualWidth - 24, 1320));
-        UpdateLayout();
-
         const double gap = 10;
         const double screenPadding = 12;
-        var topFitsOutside = _selectionBounds.Top - TopToolbar.ActualHeight - gap >= screenPadding;
-        var bottomFitsOutside = _selectionBounds.Bottom + BottomToolbar.ActualHeight + gap <= ActualHeight - screenPadding;
+        var bottomToolbarChromeWidth = BottomToolbar.Padding.Left
+            + BottomToolbar.Padding.Right
+            + BottomToolbar.BorderThickness.Left
+            + BottomToolbar.BorderThickness.Right;
+        BottomToolbarScroller.Width = Math.Max(
+            280,
+            Math.Min(ActualWidth - screenPadding * 2 - bottomToolbarChromeWidth, 816));
+        UpdateLayout();
 
-        if (!bottomFitsOutside)
+        var topHeight = TopToolbar.ActualHeight;
+        var bottomHeight = BottomToolbar.ActualHeight;
+        var stackedHeight = topHeight + gap + bottomHeight;
+        var spaceAbove = Math.Max(0, _selectionBounds.Top - screenPadding);
+        var spaceBelow = Math.Max(0, ActualHeight - screenPadding - _selectionBounds.Bottom);
+        var topFitsOutside = spaceAbove >= topHeight + gap;
+        var bottomFitsOutside = spaceBelow >= bottomHeight + gap;
+        double topY;
+        double bottomY;
+
+        if (topFitsOutside && bottomFitsOutside)
         {
-            var maximumInsideWidth = Math.Max(280, ActualWidth - screenPadding * 2);
-            BottomToolbarScroller.Width = Math.Clamp(
-                _selectionBounds.Width - gap * 2,
-                280,
-                Math.Min(1000, maximumInsideWidth));
-            UpdateLayout();
+            topY = _selectionBounds.Top - topHeight - gap;
+            bottomY = _selectionBounds.Bottom + gap;
         }
-
-        var topY = topFitsOutside
-            ? _selectionBounds.Top - TopToolbar.ActualHeight - gap
-            : Math.Clamp(
+        else if (spaceAbove >= stackedHeight + gap)
+        {
+            bottomY = _selectionBounds.Top - bottomHeight - gap;
+            topY = bottomY - topHeight - gap;
+        }
+        else if (spaceBelow >= stackedHeight + gap)
+        {
+            topY = _selectionBounds.Bottom + gap;
+            bottomY = topY + topHeight + gap;
+        }
+        else
+        {
+            topY = Math.Clamp(
                 _selectionBounds.Top + gap,
                 screenPadding,
-                Math.Max(screenPadding, ActualHeight - TopToolbar.ActualHeight - screenPadding));
-
-        var bottomY = bottomFitsOutside
-            ? _selectionBounds.Bottom + gap
-            : Math.Clamp(
-                _selectionBounds.Bottom - BottomToolbar.ActualHeight - gap,
-                screenPadding,
-                Math.Max(screenPadding, ActualHeight - BottomToolbar.ActualHeight - screenPadding));
-
-        if (!topFitsOutside
-            && !bottomFitsOutside
-            && bottomY < topY + TopToolbar.ActualHeight + gap)
-        {
-            bottomY = Math.Clamp(
-                topY + TopToolbar.ActualHeight + gap,
-                screenPadding,
-                Math.Max(screenPadding, ActualHeight - BottomToolbar.ActualHeight - screenPadding));
+                Math.Max(screenPadding, ActualHeight - stackedHeight - gap - screenPadding));
+            bottomY = topY + topHeight + gap;
+            if (bottomY + bottomHeight > ActualHeight - screenPadding)
+            {
+                bottomY = Math.Max(screenPadding, ActualHeight - bottomHeight - screenPadding);
+                topY = Math.Max(screenPadding, bottomY - topHeight - gap);
+            }
         }
 
         var topX = GetToolbarHorizontalPosition(TopToolbar.ActualWidth, screenPadding);
         var bottomX = GetToolbarHorizontalPosition(BottomToolbar.ActualWidth, screenPadding);
 
-        Canvas.SetLeft(TopToolbar, topX);
-        Canvas.SetTop(TopToolbar, topY);
-        Canvas.SetLeft(BottomToolbar, bottomX);
-        Canvas.SetTop(BottomToolbar, bottomY);
+        Canvas.SetLeft(TopToolbar, Math.Round(topX));
+        Canvas.SetTop(TopToolbar, Math.Round(topY));
+        Canvas.SetLeft(BottomToolbar, Math.Round(bottomX));
+        Canvas.SetTop(BottomToolbar, Math.Round(bottomY));
 
         var stylePanel = RectangleStylePanel.Visibility == Visibility.Visible
             ? (FrameworkElement)RectangleStylePanel
@@ -3207,8 +3246,8 @@ public partial class SelectionOverlay : Window
             var panelY = belowFits
                 ? belowBottom
                 : Math.Clamp(aboveBottom, screenPadding, maximumPanelY);
-            Canvas.SetLeft(stylePanel, panelX);
-            Canvas.SetTop(stylePanel, panelY);
+            Canvas.SetLeft(stylePanel, Math.Round(panelX));
+            Canvas.SetTop(stylePanel, Math.Round(panelY));
         }
     }
 
@@ -3232,7 +3271,7 @@ public partial class SelectionOverlay : Window
         BrushStylePanel.Visibility = Visibility.Collapsed;
         WatermarkStylePanel.Visibility = Visibility.Collapsed;
         TopToolbar.UpdateLayout();
-        Canvas.SetLeft(TopToolbar, Math.Max(12, (ActualWidth - TopToolbar.ActualWidth) / 2));
+        Canvas.SetLeft(TopToolbar, Math.Round(Math.Max(12, (ActualWidth - TopToolbar.ActualWidth) / 2)));
         Canvas.SetTop(TopToolbar, 18);
     }
 
@@ -3270,13 +3309,14 @@ public partial class SelectionOverlay : Window
         DimBottom.Visibility = Visibility.Collapsed;
         DimLeft.Visibility = Visibility.Collapsed;
         DimRight.Visibility = Visibility.Collapsed;
-        FullDimmer.Visibility = Visibility.Visible;
+        FullDimmer.Visibility = Visibility.Collapsed;
         InstructionPanel.Visibility = Visibility.Visible;
         SelectionSizeText.Text = _fixedPixelSize is null
             ? "等待框选"
             : $"{(int)_fixedPixelSize.Value.Width} × {(int)_fixedPixelSize.Value.Height}";
         PositionInitialToolbar();
         PositionInstruction();
+        UpdateMagnifier(_lastPointerPosition);
         Cursor = Cursors.Cross;
     }
 
@@ -3284,8 +3324,8 @@ public partial class SelectionOverlay : Window
     {
         InstructionPanel.UpdateLayout();
         TopToolbar.UpdateLayout();
-        Canvas.SetLeft(InstructionPanel, Math.Max(12, (ActualWidth - InstructionPanel.ActualWidth) / 2));
-        Canvas.SetTop(InstructionPanel, Math.Max(76, Canvas.GetTop(TopToolbar) + TopToolbar.ActualHeight + 12));
+        Canvas.SetLeft(InstructionPanel, Math.Round(Math.Max(12, (ActualWidth - InstructionPanel.ActualWidth) / 2)));
+        Canvas.SetTop(InstructionPanel, Math.Round(Math.Max(76, Canvas.GetTop(TopToolbar) + TopToolbar.ActualHeight + 12)));
     }
 
     private void InitializeSelectionHandles()
@@ -3490,10 +3530,10 @@ public partial class SelectionOverlay : Window
             screenPadding,
             Math.Max(screenPadding, ActualWidth - TopToolbar.ActualWidth - screenPadding));
 
-        Canvas.SetLeft(InstructionPanel, instructionX);
-        Canvas.SetTop(InstructionPanel, groupTop);
-        Canvas.SetLeft(TopToolbar, toolbarX);
-        Canvas.SetTop(TopToolbar, groupTop + InstructionPanel.ActualHeight + groupGap);
+        Canvas.SetLeft(InstructionPanel, Math.Round(instructionX));
+        Canvas.SetTop(InstructionPanel, Math.Round(groupTop));
+        Canvas.SetLeft(TopToolbar, Math.Round(toolbarX));
+        Canvas.SetTop(TopToolbar, Math.Round(groupTop + InstructionPanel.ActualHeight + groupGap));
     }
 
     private void RefocusOverlay()
@@ -3631,35 +3671,53 @@ public partial class SelectionOverlay : Window
 
     private void UpdateAnnotationToolButtons()
     {
-        RectangleButton.Content = _activeAnnotationTool == AnnotationTool.Rectangle ? "矩形 ✓" : "矩形";
-        RectangleButton.Background = _activeAnnotationTool == AnnotationTool.Rectangle
-            ? new SolidColorBrush(Color.FromArgb(85, 52, 120, 246))
-            : Brushes.Transparent;
-        EllipseButton.Content = _activeAnnotationTool == AnnotationTool.Ellipse ? "圆形 ✓" : "圆形";
-        EllipseButton.Background = _activeAnnotationTool == AnnotationTool.Ellipse
-            ? new SolidColorBrush(Color.FromArgb(85, 52, 120, 246))
-            : Brushes.Transparent;
-        ArrowButton.Content = _activeAnnotationTool == AnnotationTool.Arrow ? "箭头 ✓" : "箭头";
-        ArrowButton.Background = _activeAnnotationTool == AnnotationTool.Arrow
-            ? new SolidColorBrush(Color.FromArgb(85, 52, 120, 246))
-            : Brushes.Transparent;
-        TextButton.Content = _activeAnnotationTool == AnnotationTool.Text ? "文案 ✓" : "文案";
-        TextButton.Background = _activeAnnotationTool == AnnotationTool.Text
-            ? new SolidColorBrush(Color.FromArgb(85, 52, 120, 246))
-            : Brushes.Transparent;
-        MosaicButton.Content = _activeAnnotationTool == AnnotationTool.Mosaic ? "马赛克 ✓" : "马赛克";
-        MosaicButton.Background = _activeAnnotationTool == AnnotationTool.Mosaic
-            ? new SolidColorBrush(Color.FromArgb(85, 52, 120, 246))
-            : Brushes.Transparent;
-        BrushButton.Content = _activeAnnotationTool == AnnotationTool.Brush ? "画笔 ✓" : "画笔";
-        BrushButton.Background = _activeAnnotationTool == AnnotationTool.Brush
-            ? new SolidColorBrush(Color.FromArgb(85, 52, 120, 246))
-            : Brushes.Transparent;
-        WatermarkButton.Content = _watermarkVisible ? "水印 ✓" : "水印";
-        WatermarkButton.Background = _isWatermarkPanelOpen || _watermarkVisible
-            ? new SolidColorBrush(Color.FromArgb(85, 52, 120, 246))
-            : Brushes.Transparent;
+        SetScreenshotToolbarButtonSelection(
+            RectangleButton,
+            RectangleDefaultIcon,
+            RectangleSelectedIcon,
+            _activeAnnotationTool == AnnotationTool.Rectangle);
+        SetScreenshotToolbarButtonSelection(
+            EllipseButton,
+            EllipseDefaultIcon,
+            EllipseSelectedIcon,
+            _activeAnnotationTool == AnnotationTool.Ellipse);
+        SetScreenshotToolbarButtonSelection(
+            ArrowButton,
+            ArrowDefaultIcon,
+            ArrowSelectedIcon,
+            _activeAnnotationTool == AnnotationTool.Arrow);
+        SetScreenshotToolbarButtonSelection(
+            TextButton,
+            TextDefaultIcon,
+            TextSelectedIcon,
+            _activeAnnotationTool == AnnotationTool.Text);
+        SetScreenshotToolbarButtonSelection(
+            MosaicButton,
+            MosaicDefaultIcon,
+            MosaicSelectedIcon,
+            _activeAnnotationTool == AnnotationTool.Mosaic);
+        SetScreenshotToolbarButtonSelection(
+            BrushButton,
+            BrushDefaultIcon,
+            BrushSelectedIcon,
+            _activeAnnotationTool == AnnotationTool.Brush);
+        SetScreenshotToolbarButtonSelection(
+            WatermarkButton,
+            WatermarkDefaultIcon,
+            WatermarkSelectedIcon,
+            _isWatermarkPanelOpen || _watermarkVisible);
         AnnotationStyleTitle.Text = _activeAnnotationTool == AnnotationTool.Ellipse ? "圆形" : "矩形";
+    }
+
+    private static void SetScreenshotToolbarButtonSelection(
+        Button button,
+        FrameworkElement defaultIcon,
+        FrameworkElement selectedIcon,
+        bool isSelected)
+    {
+        button.Tag = isSelected ? "Selected" : null;
+        defaultIcon.Visibility = isSelected ? Visibility.Collapsed : Visibility.Visible;
+        selectedIcon.Visibility = isSelected ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RectangleStrokePreset_Click(object sender, RoutedEventArgs e)
@@ -4959,6 +5017,27 @@ public partial class SelectionOverlay : Window
 
     private void Window_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        if (!_hasConfirmedSelection && MagnifierPanel.Visibility == Visibility.Visible)
+        {
+            if (e.Key is Key.LeftShift or Key.RightShift)
+            {
+                if (!e.IsRepeat)
+                {
+                    _magnifierUsesRgb = !_magnifierUsesRgb;
+                    UpdateMagnifierColorText();
+                }
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.C)
+            {
+                e.Handled = true;
+                CopyMagnifierColorValue();
+                return;
+            }
+        }
+
         if (_isTextEditing)
         {
             if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control
@@ -5013,6 +5092,141 @@ public partial class SelectionOverlay : Window
                 return;
             }
             Close();
+        }
+    }
+
+    private void UpdateMagnifier(System.Windows.Point point)
+    {
+        if (_hasConfirmedSelection || _isProcessing || ActualWidth <= 0 || ActualHeight <= 0)
+        {
+            MagnifierPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var scaleX = _captureBgra32.PixelWidth / Math.Max(1, ActualWidth);
+        var scaleY = _captureBgra32.PixelHeight / Math.Max(1, ActualHeight);
+        var pixelX = Math.Clamp((int)Math.Floor(point.X * scaleX), 0, _captureBgra32.PixelWidth - 1);
+        var pixelY = Math.Clamp((int)Math.Floor(point.Y * scaleY), 0, _captureBgra32.PixelHeight - 1);
+
+        var previewPixels = CreateMagnifierPreview(pixelX, pixelY);
+        var preview = BitmapSource.Create(
+            MagnifierSampleWidth,
+            MagnifierSampleHeight,
+            96,
+            96,
+            PixelFormats.Bgra32,
+            null,
+            previewPixels,
+            MagnifierSampleWidth * 4);
+        preview.Freeze();
+        MagnifierImage.Source = preview;
+
+        var centerOffset = ((MagnifierSampleHeight / 2) * MagnifierSampleWidth
+            + MagnifierSampleWidth / 2) * 4;
+        _magnifierColor = Color.FromRgb(
+            previewPixels[centerOffset + 2],
+            previewPixels[centerOffset + 1],
+            previewPixels[centerOffset]);
+        var sampledBrush = new SolidColorBrush(_magnifierColor);
+        sampledBrush.Freeze();
+        MagnifierColorSwatch.Background = sampledBrush;
+        MagnifierSampleStrip.Background = sampledBrush;
+        MagnifierCoordinateText.Text = $"{_capture.PixelBounds.Left + pixelX}, {_capture.PixelBounds.Top + pixelY}";
+        UpdateMagnifierColorText();
+        PositionMagnifier(point);
+        MagnifierPanel.Visibility = Visibility.Visible;
+    }
+
+    private byte[] CreateMagnifierPreview(int pixelX, int pixelY)
+    {
+        var desiredLeft = pixelX - MagnifierSampleWidth / 2;
+        var desiredTop = pixelY - MagnifierSampleHeight / 2;
+        var sourceLeft = Math.Max(0, desiredLeft);
+        var sourceTop = Math.Max(0, desiredTop);
+        var sourceRight = Math.Min(_captureBgra32.PixelWidth, desiredLeft + MagnifierSampleWidth);
+        var sourceBottom = Math.Min(_captureBgra32.PixelHeight, desiredTop + MagnifierSampleHeight);
+        var sourceWidth = Math.Max(0, sourceRight - sourceLeft);
+        var sourceHeight = Math.Max(0, sourceBottom - sourceTop);
+        var previewStride = MagnifierSampleWidth * 4;
+        var previewPixels = new byte[previewStride * MagnifierSampleHeight];
+
+        if (sourceWidth == 0 || sourceHeight == 0)
+        {
+            return previewPixels;
+        }
+
+        var sourceStride = sourceWidth * 4;
+        var sourcePixels = new byte[sourceStride * sourceHeight];
+        _captureBgra32.CopyPixels(
+            new Int32Rect(sourceLeft, sourceTop, sourceWidth, sourceHeight),
+            sourcePixels,
+            sourceStride,
+            0);
+        var destinationX = sourceLeft - desiredLeft;
+        var destinationY = sourceTop - desiredTop;
+        for (var row = 0; row < sourceHeight; row++)
+        {
+            Buffer.BlockCopy(
+                sourcePixels,
+                row * sourceStride,
+                previewPixels,
+                (destinationY + row) * previewStride + destinationX * 4,
+                sourceStride);
+        }
+
+        return previewPixels;
+    }
+
+    private void PositionMagnifier(System.Windows.Point point)
+    {
+        var left = point.X + MagnifierPointerOffset;
+        var top = point.Y + MagnifierPointerOffset;
+        if (left + MagnifierPanelWidth > ActualWidth - 12)
+        {
+            left = point.X - MagnifierPointerOffset - MagnifierPanelWidth;
+        }
+        if (top + MagnifierPanelHeight > ActualHeight - 12)
+        {
+            top = point.Y - MagnifierPointerOffset - MagnifierPanelHeight;
+        }
+
+        Canvas.SetLeft(MagnifierPanel, Math.Clamp(left, 12, Math.Max(12, ActualWidth - MagnifierPanelWidth - 12)));
+        Canvas.SetTop(MagnifierPanel, Math.Clamp(top, 12, Math.Max(12, ActualHeight - MagnifierPanelHeight - 12)));
+    }
+
+    private void UpdateMagnifierColorText()
+    {
+        MagnifierColorText.Text = GetMagnifierColorValue();
+    }
+
+    private string GetMagnifierColorValue()
+    {
+        return _magnifierUsesRgb
+            ? $"RGB({_magnifierColor.R}, {_magnifierColor.G}, {_magnifierColor.B})"
+            : $"#{_magnifierColor.R:X2}{_magnifierColor.G:X2}{_magnifierColor.B:X2}";
+    }
+
+    private void CopyMagnifierColorValue()
+    {
+        try
+        {
+            Clipboard.SetText(GetMagnifierColorValue());
+            MagnifierHintText.Text = "色值已复制\n按 Shift 切换 RGB / HEX";
+            _ = RestoreMagnifierHintAsync();
+        }
+        catch (Exception error)
+        {
+            MagnifierHintText.Text = "复制失败，请稍后重试\n按 Shift 切换 RGB / HEX";
+            DiagnosticLog.Write($"复制放大镜色值失败：{error}");
+        }
+    }
+
+    private async Task RestoreMagnifierHintAsync()
+    {
+        await Task.Delay(1000);
+        if (MagnifierPanel.Visibility == Visibility.Visible)
+        {
+            MagnifierHintText.Text = "按 C 复制色值\n按 Shift 切换 RGB / HEX";
         }
     }
 

@@ -1,13 +1,19 @@
 <Window x:Class="Fuguang.Spike.SelectionOverlay"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:svgc="http://sharpvectors.codeplex.com/svgc/"
         Title="浮光区域截图"
         WindowStyle="None"
         AllowsTransparency="True"
-        Background="Black"
+        Background="Transparent"
         ShowInTaskbar="False"
         Topmost="True"
         Cursor="Cross"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        TextOptions.TextHintingMode="Fixed"
         PreviewKeyDown="Window_KeyDown"
         PreviewMouseWheel="Window_PreviewMouseWheel">
     <Window.Resources>
@@ -53,6 +59,318 @@
             <Setter Property="Background" Value="#FF3478F6"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
+
+        <Style x:Key="ScreenshotToolbarButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Margin" Value="1,0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Foreground" Value="#FFFFFFFF"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonBackground"
+                                Width="34"
+                                Height="34"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8">
+                            <Grid>
+                                <ContentPresenter x:Name="ToolbarIcon"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"/>
+                                <TextBlock x:Name="HoverLabel"
+                                           Visibility="Collapsed"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Text="{TemplateBinding CommandParameter}"
+                                           TextAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           LineHeight="13"
+                                           Foreground="#FFFFFFFF"
+                                           FontFamily="Microsoft YaHei UI"
+                                           FontSize="11"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                    <Condition Property="IsEnabled" Value="True"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="ButtonBackground" Property="Background">
+                                    <Setter.Value>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#FF5BA4FF" Offset="0"/>
+                                            <GradientStop Color="#FF3B72E8" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter TargetName="ButtonBackground" Property="BorderBrush" Value="Transparent"/>
+                                <Setter TargetName="ButtonBackground" Property="Effect">
+                                    <Setter.Value>
+                                        <DropShadowEffect Color="#FF3B72E8"
+                                                          BlurRadius="5"
+                                                          ShadowDepth="3"
+                                                          Direction="270"
+                                                          Opacity="0.4"/>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter TargetName="ToolbarIcon" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="HoverLabel" Property="Visibility" Value="Visible"/>
+                            </MultiTrigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonBackground" Property="Opacity" Value="0.82"/>
+                            </Trigger>
+                            <Trigger Property="Tag" Value="Selected">
+                                <Setter TargetName="ButtonBackground" Property="Background" Value="#29FFFFFF"/>
+                                <Setter TargetName="ButtonBackground" Property="BorderBrush" Value="#33FFFFFF"/>
+                                <Setter TargetName="ButtonBackground" Property="Effect" Value="{x:Null}"/>
+                                <Setter TargetName="ToolbarIcon" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="HoverLabel" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ButtonBackground" Property="Opacity" Value="0.45"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SecondaryToolbarPanelStyle" TargetType="Border">
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="CornerRadius" Value="22"/>
+            <Setter Property="Background" Value="#F710101A"/>
+            <Setter Property="BorderBrush" Value="#1AFFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect Color="#FF000000"
+                                      BlurRadius="32"
+                                      ShadowDepth="8"
+                                      Direction="270"
+                                      Opacity="0.7"/>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SecondaryToolbarButtonStyle" TargetType="Button">
+            <Setter Property="MinWidth" Value="34"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Margin" Value="1,0"/>
+            <Setter Property="Padding" Value="9,0"/>
+            <Setter Property="Foreground" Value="#B8FFFFFF"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="SecondaryButtonBackground"
+                                MinWidth="34"
+                                Height="34"
+                                Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="SecondaryButtonBackground" Property="Background">
+                                    <Setter.Value>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#FF5BA4FF" Offset="0"/>
+                                            <GradientStop Color="#FF3B72E8" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter TargetName="SecondaryButtonBackground" Property="Effect">
+                                    <Setter.Value>
+                                        <DropShadowEffect Color="#FF3B72E8"
+                                                          BlurRadius="5"
+                                                          ShadowDepth="3"
+                                                          Direction="270"
+                                                          Opacity="0.4"/>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter Property="Foreground" Value="#FFFFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="SecondaryButtonBackground" Property="Background" Value="#29FFFFFF"/>
+                                <Setter TargetName="SecondaryButtonBackground" Property="BorderBrush" Value="#33FFFFFF"/>
+                                <Setter TargetName="SecondaryButtonBackground" Property="Effect" Value="{x:Null}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="SecondaryButtonBackground" Property="Opacity" Value="0.45"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SecondaryToolbarComboBoxItemStyle" TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="#FFF7FAFF"/>
+            <Setter Property="Background" Value="#F710101A"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="ComboBoxItemBackground"
+                                Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="6">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ComboBoxItemBackground" Property="Background" Value="#FF3B72E8"/>
+                                <Setter Property="Foreground" Value="#FFFFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ComboBoxItemBackground" Property="Background" Value="#FF3B72E8"/>
+                                <Setter Property="Foreground" Value="#FFFFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SecondaryToolbarComboBoxStyle" TargetType="ComboBox">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="7,0"/>
+            <Setter Property="Foreground" Value="#FFF7FAFF"/>
+            <Setter Property="Background" Value="#29FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#33FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="ItemContainerStyle" Value="{StaticResource SecondaryToolbarComboBoxItemStyle}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid x:Name="ComboBoxRoot"
+                              SnapsToDevicePixels="True">
+                            <ToggleButton x:Name="DropDownToggle"
+                                          Focusable="False"
+                                          ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="ToggleBackground"
+                                                Background="#29FFFFFF"
+                                                BorderBrush="#33FFFFFF"
+                                                BorderThickness="1"
+                                                CornerRadius="6">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="24"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="1"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"
+                                                           Text="▾"
+                                                           Foreground="#CCFFFFFF"
+                                                           FontFamily="Segoe UI Symbol"
+                                                           FontSize="10"/>
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="ToggleBackground" Property="Background" Value="#33FFFFFF"/>
+                                            </Trigger>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="ToggleBackground" Property="BorderBrush" Value="#FF4A9FFF"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+
+                            <ContentPresenter Margin="8,0,26,0"
+                                              HorizontalAlignment="Left"
+                                              VerticalAlignment="Center"
+                                              IsHitTestVisible="False"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                              TextElement.Foreground="#FFF7FAFF"/>
+
+                            <Popup x:Name="DropDownPopup"
+                                   Placement="Bottom"
+                                   PlacementTarget="{Binding ElementName=DropDownToggle}"
+                                   AllowsTransparency="True"
+                                   Focusable="False"
+                                   StaysOpen="False"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}">
+                                <Border MinWidth="{Binding ActualWidth, ElementName=ComboBoxRoot}"
+                                        MaxHeight="260"
+                                        Margin="0,4,0,0"
+                                        Padding="2"
+                                        Background="#F710101A"
+                                        BorderBrush="#33FFFFFF"
+                                        BorderThickness="1"
+                                        CornerRadius="8">
+                                    <Border.Effect>
+                                        <DropShadowEffect Color="#FF000000"
+                                                          BlurRadius="16"
+                                                          ShadowDepth="5"
+                                                          Direction="270"
+                                                          Opacity="0.55"/>
+                                    </Border.Effect>
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsPresenter/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ComboBoxRoot" Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SecondaryToolbarSliderStyle" TargetType="Slider">
+            <Setter Property="Foreground" Value="#FF4A9FFF"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Height" Value="24"/>
+        </Style>
+
+        <Style x:Key="SecondaryToolbarTextBoxStyle" TargetType="TextBox">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="7,4"/>
+            <Setter Property="Foreground" Value="#FFF7FAFF"/>
+            <Setter Property="Background" Value="#29FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#33FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -69,6 +387,7 @@
                 PreviewMouseRightButtonDown="CaptureSurface_MouseRightButtonDown">
             <Border x:Name="FullDimmer"
                     Background="#99000000"
+                    Visibility="Collapsed"
                     IsHitTestVisible="False"/>
             <Border x:Name="DimTop" Background="#99000000" Visibility="Collapsed" IsHitTestVisible="False"/>
             <Border x:Name="DimLeft" Background="#99000000" Visibility="Collapsed" IsHitTestVisible="False"/>
@@ -117,6 +436,154 @@
             <Canvas x:Name="SelectionHandles"
                     Visibility="Collapsed"
                     IsHitTestVisible="False"/>
+
+            <Border x:Name="MagnifierPanel"
+                    Width="224"
+                    Height="297"
+                    Visibility="Collapsed"
+                    Background="Transparent"
+                    IsHitTestVisible="False">
+                <Border.Effect>
+                    <DropShadowEffect Color="#FF000000"
+                                      BlurRadius="48"
+                                      ShadowDepth="16"
+                                      Direction="270"
+                                      Opacity="0.65"/>
+                </Border.Effect>
+                <Grid>
+                    <Grid.Clip>
+                        <RectangleGeometry Rect="0,0,224,297" RadiusX="14" RadiusY="14"/>
+                    </Grid.Clip>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="160"/>
+                        <RowDefinition Height="137"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0"
+                            Background="#FF0A1A0A"
+                            BorderBrush="#FF4A9FFF"
+                            BorderThickness="0,0,0,2">
+                        <Grid>
+                            <Image x:Name="MagnifierImage"
+                                   Width="224"
+                                   Height="158"
+                                   Stretch="Fill"
+                                   RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                            <Rectangle Width="224"
+                                       Height="158"
+                                       IsHitTestVisible="False">
+                                <Rectangle.Fill>
+                                    <DrawingBrush Viewport="0,0,10,10"
+                                                  ViewportUnits="Absolute"
+                                                  TileMode="Tile">
+                                        <DrawingBrush.Drawing>
+                                            <GeometryDrawing Brush="Transparent">
+                                                <GeometryDrawing.Pen>
+                                                    <Pen Brush="#594A9FFF" Thickness="0.7"/>
+                                                </GeometryDrawing.Pen>
+                                                <GeometryDrawing.Geometry>
+                                                    <GeometryGroup>
+                                                        <LineGeometry StartPoint="0,0" EndPoint="10,0"/>
+                                                        <LineGeometry StartPoint="0,0" EndPoint="0,10"/>
+                                                    </GeometryGroup>
+                                                </GeometryDrawing.Geometry>
+                                            </GeometryDrawing>
+                                        </DrawingBrush.Drawing>
+                                    </DrawingBrush>
+                                </Rectangle.Fill>
+                            </Rectangle>
+                            <Border Width="10"
+                                    Height="10"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    BorderBrush="#FF4A9FFF"
+                                    BorderThickness="1.5"/>
+                            <Border x:Name="MagnifierSampleStrip"
+                                    Height="4"
+                                    VerticalAlignment="Bottom"
+                                    Background="#FF09310D"
+                                    Opacity="0.8"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Row="1"
+                            Background="#F7FAFAFD"
+                            BorderThickness="0">
+                        <Grid Margin="16,12,16,14">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="32"/>
+                                <RowDefinition Height="37"/>
+                                <RowDefinition Height="11"/>
+                                <RowDefinition Height="28"/>
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Grid.Row="0" Orientation="Horizontal">
+                                <Border x:Name="MagnifierColorSwatch"
+                                        Width="32"
+                                        Height="32"
+                                        CornerRadius="8"
+                                        Background="#FF09310D"
+                                        BorderBrush="#1F000000"
+                                        BorderThickness="1">
+                                    <Border.Effect>
+                                        <DropShadowEffect Color="#FF000000"
+                                                          BlurRadius="8"
+                                                          ShadowDepth="2"
+                                                          Direction="270"
+                                                          Opacity="0.2"/>
+                                    </Border.Effect>
+                                </Border>
+                                <TextBlock x:Name="MagnifierColorText"
+                                           Margin="10,0,0,0"
+                                           VerticalAlignment="Center"
+                                           Text="#09310D"
+                                           Foreground="#FF1C1C1E"
+                                           FontFamily="Cousine, Consolas"
+                                           FontSize="15"
+                                           FontWeight="Bold"/>
+                            </StackPanel>
+
+                            <TextBlock x:Name="MagnifierHintText"
+                                       Grid.Row="1"
+                                       HorizontalAlignment="Right"
+                                       VerticalAlignment="Center"
+                                       Text="按 C 复制色值&#x0a;按 Shift 切换 RGB / HEX"
+                                       TextAlignment="Right"
+                                       Foreground="#FFAAAAAA"
+                                       FontFamily="Microsoft YaHei UI"
+                                       FontSize="11"
+                                       LineHeight="16.5"/>
+
+                            <Border Grid.Row="2"
+                                    Height="1"
+                                    VerticalAlignment="Bottom"
+                                    Background="#12000000"/>
+
+                            <Grid Grid.Row="3">
+                                <TextBlock VerticalAlignment="Bottom"
+                                           Text="坐标"
+                                           Foreground="#FF888888"
+                                           FontFamily="Microsoft YaHei UI"
+                                           FontSize="12"/>
+                                <TextBlock x:Name="MagnifierCoordinateText"
+                                           HorizontalAlignment="Right"
+                                           VerticalAlignment="Bottom"
+                                           Text="0, 0"
+                                           Foreground="#FF1C1C1E"
+                                           FontFamily="Cousine, Consolas"
+                                           FontSize="12"
+                                           FontWeight="Bold"/>
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.RowSpan="2"
+                            BorderBrush="#FF4A9FFF"
+                            BorderThickness="2"
+                            CornerRadius="14"
+                            Background="Transparent"/>
+                </Grid>
+            </Border>
 
             <Border x:Name="InstructionPanel"
                     Padding="16,9"
@@ -325,11 +792,7 @@
 
             <Border x:Name="RectangleStylePanel"
                     Visibility="Collapsed"
-                    Padding="10,8"
-                    CornerRadius="10"
-                    Background="#F21B2230"
-                    BorderBrush="#334D5C75"
-                    BorderThickness="1"
+                    Style="{StaticResource SecondaryToolbarPanelStyle}"
                     Cursor="Arrow">
                 <ScrollViewer HorizontalScrollBarVisibility="Auto"
                               VerticalScrollBarVisibility="Disabled"
@@ -347,19 +810,19 @@
                         <Button Content="1"
                                 Tag="1"
                                 Margin="5,0,0,0"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                Style="{StaticResource SecondaryToolbarButtonStyle}"
                                 Click="RectangleStrokePreset_Click"/>
                         <Button Content="2"
                                 Tag="2"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                Style="{StaticResource SecondaryToolbarButtonStyle}"
                                 Click="RectangleStrokePreset_Click"/>
                         <Button Content="4"
                                 Tag="4"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                Style="{StaticResource SecondaryToolbarButtonStyle}"
                                 Click="RectangleStrokePreset_Click"/>
                         <Button Content="8"
                                 Tag="8"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                Style="{StaticResource SecondaryToolbarButtonStyle}"
                                 Click="RectangleStrokePreset_Click"/>
                         <TextBlock x:Name="RectangleStrokeWidthText"
                                    Text="2 像素"
@@ -371,6 +834,7 @@
                                    VerticalAlignment="Center"
                                    Foreground="#FFB8C4D8"/>
                         <ComboBox x:Name="RectangleStrokeColorComboBox"
+                                  Style="{StaticResource SecondaryToolbarComboBoxStyle}"
                                   Width="72"
                                   Height="30"
                                   Margin="6,0,0,0"
@@ -387,7 +851,7 @@
                         </ComboBox>
                         <Button Content="自定义"
                                 Margin="5,0,0,0"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                Style="{StaticResource SecondaryToolbarButtonStyle}"
                                 Click="RectangleCustomStrokeColor_Click"/>
                         <Border x:Name="RectangleStrokeColorPreview"
                                 Width="18"
@@ -402,6 +866,7 @@
                                    VerticalAlignment="Center"
                                    Foreground="#FFB8C4D8"/>
                         <ComboBox x:Name="RectangleFillColorComboBox"
+                                  Style="{StaticResource SecondaryToolbarComboBoxStyle}"
                                   Width="72"
                                   Height="30"
                                   Margin="6,0,0,0"
@@ -418,7 +883,7 @@
                         </ComboBox>
                         <Button Content="自定义"
                                 Margin="5,0,0,0"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                Style="{StaticResource SecondaryToolbarButtonStyle}"
                                 Click="RectangleCustomFillColor_Click"/>
                         <Border x:Name="RectangleFillColorPreview"
                                 Width="18"
@@ -433,6 +898,7 @@
                                    VerticalAlignment="Center"
                                    Foreground="#FFB8C4D8"/>
                         <Slider x:Name="RectangleFillTransparencySlider"
+                                Style="{StaticResource SecondaryToolbarSliderStyle}"
                                 Width="104"
                                 Margin="7,0,4,0"
                                 Minimum="0"
@@ -457,11 +923,7 @@
 
             <Border x:Name="ArrowStylePanel"
                     Visibility="Collapsed"
-                    Padding="10,8"
-                    CornerRadius="10"
-                    Background="#F21B2230"
-                    BorderBrush="#334D5C75"
-                    BorderThickness="1"
+                    Style="{StaticResource SecondaryToolbarPanelStyle}"
                     Cursor="Arrow">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="箭头"
@@ -475,19 +937,19 @@
                     <Button Content="1"
                             Tag="1"
                             Margin="5,0,0,0"
-                            Style="{StaticResource ToolbarButtonStyle}"
+                            Style="{StaticResource SecondaryToolbarButtonStyle}"
                             Click="ArrowStrokePreset_Click"/>
                     <Button Content="2"
                             Tag="2"
-                            Style="{StaticResource ToolbarButtonStyle}"
+                            Style="{StaticResource SecondaryToolbarButtonStyle}"
                             Click="ArrowStrokePreset_Click"/>
                     <Button Content="4"
                             Tag="4"
-                            Style="{StaticResource ToolbarButtonStyle}"
+                            Style="{StaticResource SecondaryToolbarButtonStyle}"
                             Click="ArrowStrokePreset_Click"/>
                     <Button Content="8"
                             Tag="8"
-                            Style="{StaticResource ToolbarButtonStyle}"
+                            Style="{StaticResource SecondaryToolbarButtonStyle}"
                             Click="ArrowStrokePreset_Click"/>
                     <TextBlock x:Name="ArrowStrokeWidthText"
                                Text="2 像素"
@@ -499,6 +961,7 @@
                                VerticalAlignment="Center"
                                Foreground="#FFB8C4D8"/>
                     <ComboBox x:Name="ArrowTypeComboBox"
+                              Style="{StaticResource SecondaryToolbarComboBoxStyle}"
                               Width="104"
                               Height="30"
                               Margin="6,0,0,0"
@@ -513,6 +976,7 @@
                                VerticalAlignment="Center"
                                Foreground="#FFB8C4D8"/>
                     <ComboBox x:Name="ArrowColorComboBox"
+                              Style="{StaticResource SecondaryToolbarComboBoxStyle}"
                               Width="72"
                               Height="30"
                               Margin="6,0,0,0"
@@ -529,7 +993,7 @@
                     </ComboBox>
                     <Button Content="自定义"
                             Margin="5,0,0,0"
-                            Style="{StaticResource ToolbarButtonStyle}"
+                            Style="{StaticResource SecondaryToolbarButtonStyle}"
                             Click="ArrowCustomColor_Click"/>
                     <Border x:Name="ArrowColorPreview"
                             Width="18"
@@ -544,11 +1008,7 @@
 
             <Border x:Name="TextStylePanel"
                     Visibility="Collapsed"
-                    Padding="10,8"
-                    CornerRadius="10"
-                    Background="#F21B2230"
-                    BorderBrush="#334D5C75"
-                    BorderThickness="1"
+                    Style="{StaticResource SecondaryToolbarPanelStyle}"
                     Cursor="Arrow">
                 <ScrollViewer HorizontalScrollBarVisibility="Auto"
                               VerticalScrollBarVisibility="Disabled"
@@ -562,14 +1022,14 @@
                         <TextBlock Text="字号"
                                    VerticalAlignment="Center"
                                    Foreground="#FFB8C4D8"/>
-                        <Button Content="12" Tag="12" Margin="5,0,0,0" Style="{StaticResource ToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
-                        <Button Content="14" Tag="14" Style="{StaticResource ToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
-                        <Button Content="16" Tag="16" Style="{StaticResource ToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
-                        <Button Content="20" Tag="20" Style="{StaticResource ToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
-                        <Button Content="24" Tag="24" Style="{StaticResource ToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
-                        <Button Content="32" Tag="32" Style="{StaticResource ToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
-                        <Button Content="48" Tag="48" Style="{StaticResource ToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
-                        <Button Content="64" Tag="64" Style="{StaticResource ToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
+                        <Button Content="12" Tag="12" Margin="5,0,0,0" Style="{StaticResource SecondaryToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
+                        <Button Content="14" Tag="14" Style="{StaticResource SecondaryToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
+                        <Button Content="16" Tag="16" Style="{StaticResource SecondaryToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
+                        <Button Content="20" Tag="20" Style="{StaticResource SecondaryToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
+                        <Button Content="24" Tag="24" Style="{StaticResource SecondaryToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
+                        <Button Content="32" Tag="32" Style="{StaticResource SecondaryToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
+                        <Button Content="48" Tag="48" Style="{StaticResource SecondaryToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
+                        <Button Content="64" Tag="64" Style="{StaticResource SecondaryToolbarButtonStyle}" Click="TextFontSizePreset_Click"/>
                         <TextBlock x:Name="TextFontSizeText"
                                    Text="14 像素"
                                    Width="58"
@@ -580,6 +1040,7 @@
                                    VerticalAlignment="Center"
                                    Foreground="#FFB8C4D8"/>
                         <ComboBox x:Name="TextColorComboBox"
+                                  Style="{StaticResource SecondaryToolbarComboBoxStyle}"
                                   Width="72"
                                   Height="30"
                                   Margin="6,0,0,0"
@@ -596,7 +1057,7 @@
                         </ComboBox>
                         <Button Content="自定义"
                                 Margin="5,0,0,0"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                Style="{StaticResource SecondaryToolbarButtonStyle}"
                                 Click="TextCustomColor_Click"/>
                         <Border x:Name="TextColorPreview"
                                 Width="18"
@@ -611,6 +1072,7 @@
                                    VerticalAlignment="Center"
                                    Foreground="#FFB8C4D8"/>
                         <ComboBox x:Name="TextFillColorComboBox"
+                                  Style="{StaticResource SecondaryToolbarComboBoxStyle}"
                                   Width="72"
                                   Height="30"
                                   Margin="6,0,0,0"
@@ -639,6 +1101,7 @@
                                    VerticalAlignment="Center"
                                    Foreground="#FFB8C4D8"/>
                         <Slider x:Name="TextFillTransparencySlider"
+                                Style="{StaticResource SecondaryToolbarSliderStyle}"
                                 Width="104"
                                 Margin="7,0,4,0"
                                 Minimum="0"
@@ -658,11 +1121,7 @@
 
             <Border x:Name="MosaicStylePanel"
                     Visibility="Collapsed"
-                    Padding="10,8"
-                    CornerRadius="10"
-                    Background="#F21B2230"
-                    BorderBrush="#334D5C75"
-                    BorderThickness="1"
+                    Style="{StaticResource SecondaryToolbarPanelStyle}"
                     Cursor="Arrow">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="马赛克"
@@ -674,6 +1133,7 @@
                                VerticalAlignment="Center"
                                Foreground="#FFB8C4D8"/>
                     <ComboBox x:Name="MosaicTypeComboBox"
+                              Style="{StaticResource SecondaryToolbarComboBoxStyle}"
                               Width="112"
                               Height="30"
                               Margin="6,0,0,0"
@@ -690,6 +1150,7 @@
                                    VerticalAlignment="Center"
                                    Foreground="#FFB8C4D8"/>
                         <Slider x:Name="MosaicSizeSlider"
+                                Style="{StaticResource SecondaryToolbarSliderStyle}"
                                 Width="150"
                                 Margin="8,0,5,0"
                                 Minimum="4"
@@ -715,11 +1176,7 @@
 
             <Border x:Name="BrushStylePanel"
                     Visibility="Collapsed"
-                    Padding="10,8"
-                    CornerRadius="10"
-                    Background="#F21B2230"
-                    BorderBrush="#334D5C75"
-                    BorderThickness="1"
+                    Style="{StaticResource SecondaryToolbarPanelStyle}"
                     Cursor="Arrow">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="画笔"
@@ -730,11 +1187,11 @@
                     <TextBlock Text="大小"
                                VerticalAlignment="Center"
                                Foreground="#FFB8C4D8"/>
-                    <Button Content="1" Tag="1" Margin="5,0,0,0" Style="{StaticResource ToolbarButtonStyle}" Click="BrushSizePreset_Click"/>
-                    <Button Content="2" Tag="2" Style="{StaticResource ToolbarButtonStyle}" Click="BrushSizePreset_Click"/>
-                    <Button Content="4" Tag="4" Style="{StaticResource ToolbarButtonStyle}" Click="BrushSizePreset_Click"/>
-                    <Button Content="8" Tag="8" Style="{StaticResource ToolbarButtonStyle}" Click="BrushSizePreset_Click"/>
-                    <Button Content="16" Tag="16" Style="{StaticResource ToolbarButtonStyle}" Click="BrushSizePreset_Click"/>
+                    <Button Content="1" Tag="1" Margin="5,0,0,0" Style="{StaticResource SecondaryToolbarButtonStyle}" Click="BrushSizePreset_Click"/>
+                    <Button Content="2" Tag="2" Style="{StaticResource SecondaryToolbarButtonStyle}" Click="BrushSizePreset_Click"/>
+                    <Button Content="4" Tag="4" Style="{StaticResource SecondaryToolbarButtonStyle}" Click="BrushSizePreset_Click"/>
+                    <Button Content="8" Tag="8" Style="{StaticResource SecondaryToolbarButtonStyle}" Click="BrushSizePreset_Click"/>
+                    <Button Content="16" Tag="16" Style="{StaticResource SecondaryToolbarButtonStyle}" Click="BrushSizePreset_Click"/>
                     <TextBlock x:Name="BrushSizeText"
                                Text="4 像素"
                                Width="58"
@@ -745,6 +1202,7 @@
                                VerticalAlignment="Center"
                                Foreground="#FFB8C4D8"/>
                     <ComboBox x:Name="BrushColorComboBox"
+                              Style="{StaticResource SecondaryToolbarComboBoxStyle}"
                               Width="72"
                               Height="30"
                               Margin="6,0,0,0"
@@ -761,7 +1219,7 @@
                     </ComboBox>
                     <Button Content="自定义"
                             Margin="5,0,0,0"
-                            Style="{StaticResource ToolbarButtonStyle}"
+                            Style="{StaticResource SecondaryToolbarButtonStyle}"
                             Click="BrushCustomColor_Click"/>
                     <Border x:Name="BrushColorPreview"
                             Width="18"
@@ -776,11 +1234,7 @@
 
             <Border x:Name="WatermarkStylePanel"
                     Visibility="Collapsed"
-                    Padding="10,8"
-                    CornerRadius="10"
-                    Background="#F21B2230"
-                    BorderBrush="#334D5C75"
-                    BorderThickness="1"
+                    Style="{StaticResource SecondaryToolbarPanelStyle}"
                     Cursor="Arrow">
                 <ScrollViewer HorizontalScrollBarVisibility="Auto"
                               VerticalScrollBarVisibility="Disabled"
@@ -803,6 +1257,7 @@
                                    VerticalAlignment="Center"
                                    Foreground="#FFB8C4D8"/>
                         <TextBox x:Name="WatermarkTextBox"
+                                 Style="{StaticResource SecondaryToolbarTextBoxStyle}"
                                  Width="150"
                                  Height="30"
                                  Margin="6,0,0,0"
@@ -823,6 +1278,7 @@
                                    VerticalAlignment="Center"
                                    Foreground="#FFB8C4D8"/>
                         <Slider x:Name="WatermarkTransparencySlider"
+                                Style="{StaticResource SecondaryToolbarSliderStyle}"
                                 Width="110"
                                 Margin="7,0,4,0"
                                 Minimum="0"
@@ -841,6 +1297,7 @@
                                    VerticalAlignment="Center"
                                    Foreground="#FFB8C4D8"/>
                         <Slider x:Name="WatermarkAngleSlider"
+                                Style="{StaticResource SecondaryToolbarSliderStyle}"
                                 Width="120"
                                 Margin="7,0,4,0"
                                 Minimum="-90"
@@ -859,6 +1316,7 @@
                                    VerticalAlignment="Center"
                                    Foreground="#FFB8C4D8"/>
                         <ComboBox x:Name="WatermarkColorComboBox"
+                                  Style="{StaticResource SecondaryToolbarComboBoxStyle}"
                                   Width="72"
                                   Height="30"
                                   Margin="6,0,0,0"
@@ -875,7 +1333,7 @@
                         </ComboBox>
                         <Button Content="自定义"
                                 Margin="5,0,0,0"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                Style="{StaticResource SecondaryToolbarButtonStyle}"
                                 Click="WatermarkCustomColor_Click"/>
                         <Border x:Name="WatermarkColorPreview"
                                 Width="18"
@@ -891,95 +1349,175 @@
 
             <Border x:Name="BottomToolbar"
                     Visibility="Collapsed"
-                    Padding="7"
-                    CornerRadius="11"
-                    Background="#F21B2230"
-                    BorderBrush="#334D5C75"
+                    Padding="6,4"
+                    CornerRadius="22"
+                    Background="#F710101A"
+                    BorderBrush="#1AFFFFFF"
                     BorderThickness="1"
                     Cursor="Arrow">
+                <Border.Effect>
+                    <DropShadowEffect Color="#FF000000"
+                                      BlurRadius="32"
+                                      ShadowDepth="8"
+                                      Direction="270"
+                                      Opacity="0.7"/>
+                </Border.Effect>
                 <ScrollViewer x:Name="BottomToolbarScroller"
                               HorizontalScrollBarVisibility="Hidden"
                               VerticalScrollBarVisibility="Disabled"
                               CanContentScroll="False">
                     <StackPanel Orientation="Horizontal">
-                        <Button Content="移动" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
-                        <Button Content="备注" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
-                        <Button Content="步骤" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
+                        <Button CommandParameter="移动" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
+                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/move.svg"/>
+                        </Button>
+                        <Button CommandParameter="备注" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
+                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/note.svg"/>
+                        </Button>
+                        <Button CommandParameter="序号" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
+                            <Grid Width="17" Height="17">
+                                <svgc:SvgViewbox Width="16" Height="16" Source="/Assets/ScreenshotToolbar/serial-frame.svg"/>
+                                <TextBlock HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Text="1"
+                                           Foreground="#8CFFFFFF"
+                                           FontFamily="Cousine, Consolas"
+                                           FontSize="9"/>
+                            </Grid>
+                        </Button>
                         <Button x:Name="RectangleButton"
-                                Content="矩形"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                CommandParameter="矩形"
+                                Style="{StaticResource ScreenshotToolbarButtonStyle}"
                                 Click="RectangleButton_Click"
-                                ToolTip="创建矩形标注"/>
+                                ToolTip="创建矩形标注">
+                            <Grid Width="17" Height="17">
+                                <svgc:SvgViewbox x:Name="RectangleDefaultIcon" Source="/Assets/ScreenshotToolbar/rectangle.svg"/>
+                                <svgc:SvgViewbox x:Name="RectangleSelectedIcon" Visibility="Collapsed" Source="/Assets/ScreenshotToolbar/selected-rectangle.svg"/>
+                            </Grid>
+                        </Button>
                         <Button x:Name="EllipseButton"
-                                Content="圆形"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                CommandParameter="圆形"
+                                Style="{StaticResource ScreenshotToolbarButtonStyle}"
                                 Click="EllipseButton_Click"
-                                ToolTip="创建圆形或椭圆标注"/>
+                                ToolTip="创建圆形或椭圆标注">
+                            <Grid Width="17" Height="17">
+                                <svgc:SvgViewbox x:Name="EllipseDefaultIcon" Source="/Assets/ScreenshotToolbar/ellipse.svg"/>
+                                <svgc:SvgViewbox x:Name="EllipseSelectedIcon" Visibility="Collapsed" Source="/Assets/ScreenshotToolbar/selected-ellipse.svg"/>
+                            </Grid>
+                        </Button>
                         <Button x:Name="ArrowButton"
-                                Content="箭头"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                CommandParameter="箭头"
+                                Style="{StaticResource ScreenshotToolbarButtonStyle}"
                                 Click="ArrowButton_Click"
-                                ToolTip="创建单向或双向箭头标注"/>
+                                ToolTip="创建单向或双向箭头标注">
+                            <Grid Width="17" Height="17">
+                                <svgc:SvgViewbox x:Name="ArrowDefaultIcon" Width="11.1562" Height="11.1562" Source="/Assets/ScreenshotToolbar/arrow-icon.svg"/>
+                                <svgc:SvgViewbox x:Name="ArrowSelectedIcon" Width="11.1562" Height="11.1562" Visibility="Collapsed" Source="/Assets/ScreenshotToolbar/selected-arrow-icon.svg"/>
+                            </Grid>
+                        </Button>
                         <Button x:Name="TextButton"
-                                Content="文案"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                CommandParameter="文案"
+                                Style="{StaticResource ScreenshotToolbarButtonStyle}"
                                 Click="TextButton_Click"
-                                ToolTip="创建多行文案标注"/>
-                        <Button Content="高亮" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
+                                ToolTip="创建多行文案标注">
+                            <Grid Width="17" Height="17">
+                                <svgc:SvgViewbox x:Name="TextDefaultIcon" Width="10" Height="11" Source="/Assets/ScreenshotToolbar/text.svg"/>
+                                <svgc:SvgViewbox x:Name="TextSelectedIcon" Width="10" Height="11" Visibility="Collapsed" Source="/Assets/ScreenshotToolbar/selected-text.svg"/>
+                            </Grid>
+                        </Button>
+                        <Button CommandParameter="高亮" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
+                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/highlight.svg"/>
+                        </Button>
                         <Button x:Name="MosaicButton"
-                                Content="马赛克"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                CommandParameter="马赛克"
+                                Style="{StaticResource ScreenshotToolbarButtonStyle}"
                                 Click="MosaicButton_Click"
-                                ToolTip="框选像素或模糊马赛克区域"/>
+                                ToolTip="框选像素或模糊马赛克区域">
+                            <Grid Width="17" Height="17">
+                                <svgc:SvgViewbox x:Name="MosaicDefaultIcon" Source="/Assets/ScreenshotToolbar/mosaic.svg"/>
+                                <svgc:SvgViewbox x:Name="MosaicSelectedIcon" Visibility="Collapsed" Source="/Assets/ScreenshotToolbar/selected-mosaic.svg"/>
+                            </Grid>
+                        </Button>
                         <Button x:Name="BrushButton"
-                                Content="画笔"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                CommandParameter="画笔"
+                                Style="{StaticResource ScreenshotToolbarButtonStyle}"
                                 Click="BrushButton_Click"
-                                ToolTip="按住鼠标在截图范围内自由绘制"/>
+                                ToolTip="按住鼠标在截图范围内自由绘制">
+                            <Grid Width="17" Height="17">
+                                <svgc:SvgViewbox x:Name="BrushDefaultIcon" Source="/Assets/ScreenshotToolbar/brush.svg"/>
+                                <svgc:SvgViewbox x:Name="BrushSelectedIcon" Visibility="Collapsed" Source="/Assets/ScreenshotToolbar/selected-brush.svg"/>
+                            </Grid>
+                        </Button>
                         <Button x:Name="WatermarkButton"
-                                Content="水印"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                CommandParameter="水印"
+                                Style="{StaticResource ScreenshotToolbarButtonStyle}"
                                 Click="WatermarkButton_Click"
-                                ToolTip="设置整张截图的平铺水印"/>
-                        <Button Content="全局设置" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
+                                ToolTip="设置整张截图的平铺水印">
+                            <Grid Width="17" Height="17">
+                                <svgc:SvgViewbox x:Name="WatermarkDefaultIcon" Source="/Assets/ScreenshotToolbar/watermark.svg"/>
+                                <svgc:SvgViewbox x:Name="WatermarkSelectedIcon" Visibility="Collapsed" Source="/Assets/ScreenshotToolbar/selected-watermark.svg"/>
+                            </Grid>
+                        </Button>
+                        <Button CommandParameter="设置" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
+                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/settings.svg"/>
+                        </Button>
+                        <Border Width="1" Height="22" Margin="5,0" VerticalAlignment="Center" Background="#1FFFFFFF"/>
                         <Button x:Name="UndoButton"
-                                Content="撤销"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                CommandParameter="撤销"
+                                Style="{StaticResource ScreenshotToolbarButtonStyle}"
                                 IsEnabled="False"
                                 Click="UndoButton_Click"
-                                ToolTip="撤销最近一次标注操作"/>
+                                ToolTip="撤销最近一次标注操作">
+                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/undo.svg"/>
+                        </Button>
                         <Button x:Name="RedoButton"
-                                Content="重做"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                CommandParameter="重做"
+                                Style="{StaticResource ScreenshotToolbarButtonStyle}"
                                 IsEnabled="False"
                                 Click="RedoButton_Click"
-                                ToolTip="重做最近一次已撤销操作"/>
-                        <Button Content="识字" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
-                        <Button Content="翻译" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
-                        <Button Content="长截图" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
-                        <Button Content="录屏" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
-                        <Button Content="延迟截图" Style="{StaticResource ToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持"/>
-                        <Border Width="1" Margin="4,4" Background="#334D5C75"/>
-                        <Button x:Name="PinButton"
-                                Content="钉图"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Click="PinButton_Click"
-                                ToolTip="将当前截图钉在桌面"/>
+                                ToolTip="重做最近一次已撤销操作">
+                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/redo.svg"/>
+                        </Button>
+                        <Button CommandParameter="提取&#x0a;文字" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
+                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/ocr.svg"/>
+                        </Button>
+                        <Button CommandParameter="长截图" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
+                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/longshot.svg"/>
+                        </Button>
+                        <Button CommandParameter="录屏" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
+                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/record.svg"/>
+                        </Button>
+                        <Button CommandParameter="延迟&#x0a;截图" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
+                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/delay.svg"/>
+                        </Button>
+                        <Border Width="1" Height="22" Margin="5,0" VerticalAlignment="Center" Background="#1FFFFFFF"/>
                         <Button x:Name="CloseButton"
-                                Content="关闭"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                CommandParameter="关闭"
+                                Style="{StaticResource ScreenshotToolbarButtonStyle}"
                                 Click="CloseButton_Click"
-                                ToolTip="关闭截图"/>
+                                ToolTip="关闭截图">
+                            <svgc:SvgViewbox Width="10" Height="10" Source="/Assets/ScreenshotToolbar/close.svg"/>
+                        </Button>
+                        <Button x:Name="PinButton"
+                                CommandParameter="钉图"
+                                Style="{StaticResource ScreenshotToolbarButtonStyle}"
+                                Click="PinButton_Click"
+                                ToolTip="将当前截图钉在桌面">
+                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/pin.svg"/>
+                        </Button>
                         <Button x:Name="CopyButton"
-                                Content="复制"
-                                Style="{StaticResource PrimaryToolbarButtonStyle}"
+                                CommandParameter="复制"
+                                Style="{StaticResource ScreenshotToolbarButtonStyle}"
                                 Click="CopyButton_Click"
-                                ToolTip="复制当前截图"/>
+                                ToolTip="复制当前截图">
+                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/copy.svg"/>
+                        </Button>
                         <Button x:Name="DownloadButton"
-                                Content="下载"
-                                Style="{StaticResource ToolbarButtonStyle}"
+                                CommandParameter="下载"
+                                Style="{StaticResource ScreenshotToolbarButtonStyle}"
                                 Click="DownloadButton_Click"
-                                ToolTip="保存为 PNG 图片"/>
+                                ToolTip="保存为 PNG 图片">
+                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/download.svg"/>
+                        </Button>
                     </StackPanel>
                 </ScrollViewer>
             </Border>
