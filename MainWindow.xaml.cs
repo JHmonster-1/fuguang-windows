@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -39,6 +40,7 @@ public partial class MainWindow : Window
     private string? _selectedBindingKey;
     private string _selectedFunctionId = FunctionIds.Screenshot;
     private string _selectedColorTheme = BindingColorThemes.Violet;
+    private bool _folderPickerOpenedForCurrentPopup;
     private DateTime _suppressAutoHideUntilUtc;
 
     public MainWindow(bool diagnosticsMode = false)
@@ -97,6 +99,7 @@ public partial class MainWindow : Window
             {
                 var hasOpenPopup = UnboundBindingPopup.IsOpen
                     || ToolSettingsPopup.IsOpen
+                    || FolderSettingsPopup.IsOpen
                     || BoundBindingPopup.IsOpen;
                 if (IsActive || _isSelectingScreenshot || hasOpenPopup)
                 {
@@ -121,6 +124,7 @@ public partial class MainWindow : Window
 
         var hasOpenPopup = UnboundBindingPopup.IsOpen
             || ToolSettingsPopup.IsOpen
+            || FolderSettingsPopup.IsOpen
             || BoundBindingPopup.IsOpen;
         if (hasOpenPopup)
         {
@@ -162,15 +166,26 @@ public partial class MainWindow : Window
     {
         Dispatcher.InvokeAsync(async () =>
         {
-            if (_hotkeyService?.TryGetFunctionId(hotkeyId, out var functionId) == true)
+            if (_hotkeyService?.TryGetBinding(hotkeyId, out var binding) == true)
             {
-                await ExecuteFunctionAsync(functionId);
+                await ExecuteBindingAsync(binding);
                 return;
             }
 
             if (hotkeyId == HotkeyService.OpenPanelId)
             {
-                ShowPanel();
+                if (IsVisible)
+                {
+                    CloseBindingPopups();
+                    _hotkeyService?.UnregisterPanelKeys();
+                    _outsideClickMonitor.Stop();
+                    Hide();
+                    DiagnosticLog.Write("重复触发面板快捷键，面板已隐藏。");
+                }
+                else
+                {
+                    ShowPanel();
+                }
             }
         });
     }
@@ -365,6 +380,39 @@ public partial class MainWindow : Window
         }
     }
 
+    private async Task ExecuteBindingAsync(FunctionKeyBinding binding)
+    {
+        if (binding.FunctionId == FunctionIds.OpenFolder)
+        {
+            OpenFolder(binding);
+            return;
+        }
+
+        await ExecuteFunctionAsync(binding.FunctionId);
+    }
+
+    private void OpenFolder(FunctionKeyBinding binding)
+    {
+        var path = binding.TargetPath?.Trim();
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
+        {
+            ShowError($"无法打开文件夹：路径不存在或已失效。\n{path}");
+            return;
+        }
+
+        try
+        {
+            _hotkeyService?.UnregisterPanelKeys();
+            Hide();
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            DiagnosticLog.Write($"已打开文件夹：{path}");
+        }
+        catch (Exception error)
+        {
+            ShowError($"无法打开文件夹：{error.Message}");
+        }
+    }
+
     private void ApplyLauncherBindings()
     {
         var modifier = NormalizeLauncherModifier(_settings.Shortcuts.LauncherModifier);
@@ -373,6 +421,11 @@ public partial class MainWindow : Window
             _settings.Shortcuts.LauncherModifier,
             modifier,
             value => _settings.Shortcuts.LauncherModifier = value);
+
+        changed |= SetShortcutIfDifferent(
+            _settings.Shortcuts.OpenPanel,
+            BuildLauncherShortcut(modifier, "Space"),
+            value => _settings.Shortcuts.OpenPanel = value);
 
         changed |= SetShortcutIfDifferent(
             _settings.Shortcuts.Screenshot,
@@ -471,7 +524,9 @@ public partial class MainWindow : Window
                 {
                     Key = key,
                     FunctionId = functionId,
-                    ColorTheme = colorTheme
+                    ColorTheme = colorTheme,
+                    DisplayName = binding.DisplayName?.Trim(),
+                    TargetPath = binding.TargetPath?.Trim()
                 });
         }
 
@@ -490,6 +545,7 @@ public partial class MainWindow : Window
             FunctionIds.Screenshot => FunctionIds.Screenshot,
             FunctionIds.PinClipboard => FunctionIds.PinClipboard,
             FunctionIds.ShowDesktop => FunctionIds.ShowDesktop,
+            FunctionIds.OpenFolder => FunctionIds.OpenFolder,
             _ => null
         };
     }
@@ -601,6 +657,11 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_isBindingPopupOpen)
+        {
+            return;
+        }
+
         if (Keyboard.Modifiers != ModifierKeys.None
             || TryGetDisplayKey(e.Key) is not { } key)
         {
@@ -610,8 +671,8 @@ public partial class MainWindow : Window
         if (FindBinding(key) is { } binding)
         {
             e.Handled = true;
-            DiagnosticLog.Write($"面板内按下 {key}，执行 {GetFunctionName(binding.FunctionId)}。");
-            await ExecuteFunctionAsync(binding.FunctionId);
+            DiagnosticLog.Write($"面板内按下 {key}，执行 {GetBindingName(binding)}。");
+            await ExecuteBindingAsync(binding);
         }
     }
 
@@ -640,6 +701,7 @@ public partial class MainWindow : Window
         UnboundBindingPopup.PlacementTarget = placementTarget;
         UnboundBindingPopup.IsOpen = true;
         _isBindingPopupOpen = true;
+        _hotkeyService?.UnregisterPanelKeys();
         StatusText.Text = $"{key} 键未绑定；请选择绑定类型";
     }
 
@@ -654,10 +716,15 @@ public partial class MainWindow : Window
         var modifier = NormalizeLauncherModifier(_settings.Shortcuts.LauncherModifier);
         BoundPopupShortcutText.Text =
             FormatLauncherShortcut(modifier, binding.Key);
-        BoundPopupKeyContent.Content = binding.Key;
-        BoundPopupKeyContent.ContentTemplate = GetFunctionTemplate(binding.FunctionId);
-        BoundPopupFunctionNameText.Text = GetFunctionName(binding.FunctionId);
-        BoundPopupFunctionDescriptionText.Text = GetFunctionDescription(binding.FunctionId);
+        BoundPopupKeyContent.Content = GetBindingContent(binding);
+        BoundPopupKeyContent.ContentTemplate = binding.FunctionId == FunctionIds.OpenFolder
+            ? (DataTemplate)FindResource("FolderPopupKeyContentTemplate")
+            : GetFunctionTemplate(binding.FunctionId);
+        BoundPopupFunctionNameText.Text = GetBindingName(binding);
+        BoundPopupBindingTypeText.Text = binding.FunctionId == FunctionIds.OpenFolder
+            ? "文件夹"
+            : "工具";
+        BoundPopupFunctionDescriptionText.Text = GetBindingDescription(binding);
         var bindingBrush = GetBindingBrush(binding.ColorTheme);
         if (BoundPopupKeyContent.Parent is Border keyBorder)
         {
@@ -667,7 +734,13 @@ public partial class MainWindow : Window
         BoundBindingPopup.PlacementTarget = placementTarget;
         BoundBindingPopup.IsOpen = true;
         _isBindingPopupOpen = true;
-        StatusText.Text = $"{binding.Key} 键已绑定{GetFunctionName(binding.FunctionId)}";
+        _hotkeyService?.UnregisterPanelKeys();
+        StatusText.Text = $"{binding.Key} 键已绑定{GetBindingName(binding)}";
+    }
+
+    private void UnboundFolderButton_Click(object sender, RoutedEventArgs e)
+    {
+        OpenFolderSettingsPopup(isEditing: false);
     }
 
     private void UnboundToolButton_Click(object sender, RoutedEventArgs e)
@@ -675,8 +748,223 @@ public partial class MainWindow : Window
         OpenToolSettingsPopup(isEditing: false);
     }
 
+    private void OpenFolderSettingsPopup(bool isEditing)
+    {
+        if (_selectedBindingKey is null)
+        {
+            return;
+        }
+
+        var placementTarget = isEditing
+            ? BoundBindingPopup.PlacementTarget
+            : UnboundBindingPopup.PlacementTarget;
+        var binding = FindBinding(_selectedBindingKey);
+        _isEditingBinding = isEditing && binding is not null;
+        _selectedFunctionId = FunctionIds.OpenFolder;
+        _selectedColorTheme = binding?.FunctionId == FunctionIds.OpenFolder
+            ? NormalizeColorTheme(binding.ColorTheme)
+            : BindingColorThemes.Cobalt;
+        _folderPickerOpenedForCurrentPopup = false;
+
+        FolderSettingsTitleText.Text = _isEditingBinding ? "编辑绑定" : "添加绑定";
+        FolderSettingsShortcutText.Text = FormatLauncherShortcut(
+            NormalizeLauncherModifier(_settings.Shortcuts.LauncherModifier),
+            _selectedBindingKey);
+        FolderPreviewKeyText.Text = _selectedBindingKey;
+        FolderNameTextBox.Text = binding?.FunctionId == FunctionIds.OpenFolder
+            ? binding.DisplayName ?? string.Empty
+            : string.Empty;
+        FolderPathTextBox.Text = binding?.FunctionId == FunctionIds.OpenFolder
+            ? binding.TargetPath ?? string.Empty
+            : string.Empty;
+        FolderPreviewBorder.Background = GetBindingBrush(_selectedColorTheme);
+        ValidateFolderBindingForm();
+
+        UnboundBindingPopup.IsOpen = false;
+        BoundBindingPopup.IsOpen = false;
+        FolderSettingsPopup.PlacementTarget = placementTarget;
+        FolderSettingsPopup.IsOpen = true;
+        _isBindingPopupOpen = true;
+        _hotkeyService?.UnregisterPanelKeys();
+        Dispatcher.BeginInvoke(
+            () => FolderNameTextBox.Focus(),
+            DispatcherPriority.Input);
+    }
+
+    private void FolderBindingInput_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        ValidateFolderBindingForm();
+    }
+
+    private void ValidateFolderBindingForm()
+    {
+        if (FolderNameTextBox is null
+            || FolderPathTextBox is null
+            || FolderSaveButton is null
+            || FolderPreviewNameText is null)
+        {
+            return;
+        }
+
+        var name = FolderNameTextBox.Text.Trim();
+        var path = FolderPathTextBox.Text.Trim();
+        var isValid = !string.IsNullOrWhiteSpace(name)
+            && !string.IsNullOrWhiteSpace(path)
+            && Directory.Exists(path);
+
+        FolderPreviewNameText.Text = name;
+        FolderSaveButton.IsEnabled = isValid;
+        FolderSaveButton.Foreground = isValid
+            ? System.Windows.Media.Brushes.White
+            : new SolidColorBrush(System.Windows.Media.Color.FromArgb(77, 255, 255, 255));
+        FolderSaveButton.Background = isValid
+            ? GetBindingBrush(_selectedColorTheme)
+            : new SolidColorBrush(System.Windows.Media.Color.FromArgb(18, 255, 255, 255));
+        FolderSaveButton.BorderThickness = isValid ? new Thickness(0) : new Thickness(1);
+    }
+
+    private void FolderPathTextBox_GotKeyboardFocus(
+        object sender,
+        KeyboardFocusChangedEventArgs e)
+    {
+        if (_folderPickerOpenedForCurrentPopup || !FolderSettingsPopup.IsOpen)
+        {
+            return;
+        }
+
+        _folderPickerOpenedForCurrentPopup = true;
+        var currentPath = FolderPathTextBox.Text.Trim();
+        var initialPath = _isEditingBinding && Directory.Exists(currentPath)
+            ? currentPath
+            : Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        using var dialog = new Forms.FolderBrowserDialog
+        {
+            Description = "选择要绑定的文件夹",
+            ShowNewFolderButton = false,
+            RootFolder = Environment.SpecialFolder.Desktop,
+            SelectedPath = initialPath
+        };
+
+        var owner = new FormsWindowHandle(new WindowInteropHelper(this).Handle);
+        Forms.DialogResult result;
+        FolderSettingsPopup.StaysOpen = true;
+        try
+        {
+            result = dialog.ShowDialog(owner);
+        }
+        finally
+        {
+            FolderSettingsPopup.StaysOpen = false;
+        }
+
+        if (result != Forms.DialogResult.OK
+            || string.IsNullOrWhiteSpace(dialog.SelectedPath))
+        {
+            return;
+        }
+
+        FolderPathTextBox.Text = dialog.SelectedPath;
+        FolderPathTextBox.CaretIndex = FolderPathTextBox.Text.Length;
+        FolderPathTextBox.SelectAll();
+    }
+
+    private void FolderBindingColorButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string colorTheme })
+        {
+            return;
+        }
+
+        _selectedColorTheme = NormalizeColorTheme(colorTheme);
+        FolderPreviewBorder.Background = GetBindingBrush(_selectedColorTheme);
+        ValidateFolderBindingForm();
+    }
+
+    private void SaveFolderBinding_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedBindingKey is null)
+        {
+            return;
+        }
+
+        var name = FolderNameTextBox.Text.Trim();
+        var path = FolderPathTextBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(name) || !Directory.Exists(path))
+        {
+            StatusText.Text = "请填写名称，并输入有效的文件夹路径";
+            ValidateFolderBindingForm();
+            return;
+        }
+
+        var existingBinding = FindBinding(_selectedBindingKey);
+        var previousBinding = existingBinding is null
+            ? null
+            : new FunctionKeyBinding
+            {
+                Key = existingBinding.Key,
+                FunctionId = existingBinding.FunctionId,
+                ColorTheme = existingBinding.ColorTheme,
+                DisplayName = existingBinding.DisplayName,
+                TargetPath = existingBinding.TargetPath
+            };
+
+        if (existingBinding is null)
+        {
+            existingBinding = new FunctionKeyBinding { Key = _selectedBindingKey };
+            _settings.FunctionBindings.Items.Add(existingBinding);
+        }
+
+        existingBinding.FunctionId = FunctionIds.OpenFolder;
+        existingBinding.ColorTheme = _selectedColorTheme;
+        existingBinding.DisplayName = name;
+        existingBinding.TargetPath = path;
+
+        ApplyLauncherBindings();
+        _settingsService.Save(_settings);
+        ApplySettingsToForm();
+        var globalErrors = RegisterConfiguredHotkeys();
+        if (globalErrors.Count > 0)
+        {
+            if (previousBinding is null)
+            {
+                _settings.FunctionBindings.Items.Remove(existingBinding);
+            }
+            else
+            {
+                existingBinding.FunctionId = previousBinding.FunctionId;
+                existingBinding.ColorTheme = previousBinding.ColorTheme;
+                existingBinding.DisplayName = previousBinding.DisplayName;
+                existingBinding.TargetPath = previousBinding.TargetPath;
+            }
+
+            ApplyLauncherBindings();
+            _settingsService.Save(_settings);
+            ApplySettingsToForm();
+            RegisterConfiguredHotkeys();
+            _hotkeyService?.RegisterPanelKeys(GetFunctionBindings());
+            FolderSettingsPopup.IsOpen = true;
+            _isBindingPopupOpen = true;
+            StatusText.Text = $"{FolderSettingsShortcutText.Text} 注册失败或已被占用，请更换键位";
+            return;
+        }
+
+        var panelErrors = _hotkeyService?.RegisterPanelKeys(GetFunctionBindings()) ?? [];
+        var shortcut = FolderSettingsShortcutText.Text;
+        CloseBindingPopups();
+        StatusText.Text = panelErrors.Count == 0
+            ? $"已保存文件夹绑定 {shortcut}"
+            : $"绑定已保存；面板单键注册失败：{string.Join("；", panelErrors)}";
+    }
+
     private void EditBoundFunction_Click(object sender, RoutedEventArgs e)
     {
+        if (_selectedBindingKey is not null
+            && FindBinding(_selectedBindingKey) is { FunctionId: FunctionIds.OpenFolder })
+        {
+            OpenFolderSettingsPopup(isEditing: true);
+            return;
+        }
+
         OpenToolSettingsPopup(isEditing: true);
     }
 
@@ -711,6 +999,7 @@ public partial class MainWindow : Window
         ToolSettingsPopup.PlacementTarget = placementTarget;
         ToolSettingsPopup.IsOpen = true;
         _isBindingPopupOpen = true;
+        _hotkeyService?.UnregisterPanelKeys();
     }
 
     private void SelectToolButton_Click(object sender, RoutedEventArgs e)
@@ -781,6 +1070,8 @@ public partial class MainWindow : Window
         {
             existingBinding.FunctionId = _selectedFunctionId;
             existingBinding.ColorTheme = _selectedColorTheme;
+            existingBinding.DisplayName = null;
+            existingBinding.TargetPath = null;
         }
 
         ApplyLauncherBindings();
@@ -820,8 +1111,14 @@ public partial class MainWindow : Window
 
     private async void LaunchBoundFunction_Click(object sender, RoutedEventArgs e)
     {
+        var binding = _selectedBindingKey is null
+            ? null
+            : FindBinding(_selectedBindingKey);
         CloseBindingPopups();
-        await ExecuteFunctionAsync(_selectedFunctionId);
+        if (binding is not null)
+        {
+            await ExecuteBindingAsync(binding);
+        }
     }
 
     private void DeleteBoundFunction_Click(object sender, RoutedEventArgs e)
@@ -852,10 +1149,18 @@ public partial class MainWindow : Window
     private void BindingPopup_Closed(object? sender, EventArgs e)
     {
         Dispatcher.BeginInvoke(
-            () => _isBindingPopupOpen =
-                UnboundBindingPopup.IsOpen
-                || ToolSettingsPopup.IsOpen
-                || BoundBindingPopup.IsOpen,
+            () =>
+            {
+                _isBindingPopupOpen =
+                    UnboundBindingPopup.IsOpen
+                    || ToolSettingsPopup.IsOpen
+                    || FolderSettingsPopup.IsOpen
+                    || BoundBindingPopup.IsOpen;
+                if (!_isBindingPopupOpen && IsVisible && !_isSelectingScreenshot)
+                {
+                    _hotkeyService?.RegisterPanelKeys(GetFunctionBindings());
+                }
+            },
             DispatcherPriority.Background);
     }
 
@@ -863,6 +1168,7 @@ public partial class MainWindow : Window
     {
         UnboundBindingPopup.IsOpen = false;
         ToolSettingsPopup.IsOpen = false;
+        FolderSettingsPopup.IsOpen = false;
         BoundBindingPopup.IsOpen = false;
         _isBindingPopupOpen = false;
         _selectedBindingKey = null;
@@ -889,9 +1195,10 @@ public partial class MainWindow : Window
             {
                 button.Style = (Style)FindResource("BoundKeyStyle");
                 button.Background = GetBindingBrush(binding.ColorTheme);
+                button.Content = GetBindingContent(binding);
                 button.ContentTemplate = GetFunctionTemplate(binding.FunctionId);
                 button.ToolTip =
-                    $"{GetFunctionName(binding.FunctionId)}（{FormatLauncherShortcut(modifier, key)}），点击可重新绑定";
+                    $"{GetBindingName(binding)}（{FormatLauncherShortcut(modifier, key)}），点击可重新绑定";
             }
         }
     }
@@ -921,6 +1228,7 @@ public partial class MainWindow : Window
         {
             FunctionIds.PinClipboard => "PinClipboardKeyContentTemplate",
             FunctionIds.ShowDesktop => "ShowDesktopKeyContentTemplate",
+            FunctionIds.OpenFolder => "FolderKeyContentTemplate",
             _ => "ScreenshotKeyContentTemplate"
         };
         return (DataTemplate)FindResource(resourceName);
@@ -944,6 +1252,27 @@ public partial class MainWindow : Window
             FunctionIds.ShowDesktop => "快速回到桌面",
             _ => "区域截图"
         };
+    }
+
+    private static object GetBindingContent(FunctionKeyBinding binding)
+    {
+        return binding.FunctionId == FunctionIds.OpenFolder
+            ? binding
+            : binding.Key;
+    }
+
+    private static string GetBindingName(FunctionKeyBinding binding)
+    {
+        return binding.FunctionId == FunctionIds.OpenFolder
+            ? string.IsNullOrWhiteSpace(binding.DisplayName) ? "文件夹" : binding.DisplayName
+            : GetFunctionName(binding.FunctionId);
+    }
+
+    private static string GetBindingDescription(FunctionKeyBinding binding)
+    {
+        return binding.FunctionId == FunctionIds.OpenFolder
+            ? binding.TargetPath ?? string.Empty
+            : GetFunctionDescription(binding.FunctionId);
     }
 
     private System.Windows.Media.Brush GetBindingBrush(string? colorTheme)
@@ -988,6 +1317,11 @@ public partial class MainWindow : Window
                 yield return descendant;
             }
         }
+    }
+
+    private sealed class FormsWindowHandle(IntPtr handle) : Forms.IWin32Window
+    {
+        public IntPtr Handle { get; } = handle;
     }
 
     private void SearchButton_Click(object sender, RoutedEventArgs e)

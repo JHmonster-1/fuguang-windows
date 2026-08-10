@@ -24,7 +24,7 @@ public sealed class HotkeyService : IDisposable
     private readonly HwndSource _source;
     private readonly HashSet<int> _configuredIds = [];
     private readonly HashSet<int> _panelKeyIds = [];
-    private readonly Dictionary<int, string> _functionIds = [];
+    private readonly Dictionary<int, FunctionKeyBinding> _bindings = [];
 
     public HotkeyService(Window window)
     {
@@ -59,13 +59,13 @@ public sealed class HotkeyService : IDisposable
             var id = ConfiguredFunctionBaseId + index;
             Register(
                 id,
-                GetFunctionName(binding.FunctionId),
+                GetBindingName(binding),
                 BuildShortcut(modifier, binding.Key),
                 errors,
                 _configuredIds);
             if (_configuredIds.Contains(id))
             {
-                _functionIds[id] = binding.FunctionId;
+                _bindings[id] = binding;
             }
         }
 
@@ -86,29 +86,32 @@ public sealed class HotkeyService : IDisposable
             var id = PanelFunctionBaseId + index;
             RegisterPlainKey(
                 id,
-                $"{GetFunctionName(binding.FunctionId)}键 {binding.Key}",
+                $"{GetBindingName(binding)}键 {binding.Key}",
                 ConvertBindingKey(binding.Key),
                 errors);
             if (_panelKeyIds.Contains(id))
             {
-                _functionIds[id] = binding.FunctionId;
+                _bindings[id] = binding;
             }
         }
 
         return errors;
     }
 
-    public bool TryGetFunctionId(int hotkeyId, out string functionId)
+    public bool TryGetBinding(int hotkeyId, out FunctionKeyBinding binding)
     {
-        return _functionIds.TryGetValue(hotkeyId, out functionId!);
+        return _bindings.TryGetValue(hotkeyId, out binding!);
     }
 
-    private static string GetFunctionName(string functionId)
+    private static string GetBindingName(FunctionKeyBinding binding)
     {
-        return functionId switch
+        return binding.FunctionId switch
         {
             FunctionIds.PinClipboard => "钉图",
             FunctionIds.ShowDesktop => "返回桌面",
+            FunctionIds.OpenFolder => string.IsNullOrWhiteSpace(binding.DisplayName)
+                ? "文件夹"
+                : binding.DisplayName,
             _ => "区域截图"
         };
     }
@@ -265,7 +268,7 @@ public sealed class HotkeyService : IDisposable
         foreach (var id in _configuredIds)
         {
             UnregisterHotKey(_windowHandle, id);
-            _functionIds.Remove(id);
+            _bindings.Remove(id);
         }
         _configuredIds.Clear();
     }
@@ -275,7 +278,7 @@ public sealed class HotkeyService : IDisposable
         foreach (var id in _panelKeyIds)
         {
             UnregisterHotKey(_windowHandle, id);
-            _functionIds.Remove(id);
+            _bindings.Remove(id);
         }
         _panelKeyIds.Clear();
     }

@@ -37,6 +37,8 @@ public sealed class FunctionKeyBinding
     public string Key { get; set; } = string.Empty;
     public string FunctionId { get; set; } = string.Empty;
     public string ColorTheme { get; set; } = BindingColorThemes.Violet;
+    public string? DisplayName { get; set; }
+    public string? TargetPath { get; set; }
 }
 
 public static class FunctionIds
@@ -44,6 +46,7 @@ public static class FunctionIds
     public const string Screenshot = "Screenshot";
     public const string PinClipboard = "PinClipboard";
     public const string ShowDesktop = "ShowDesktop";
+    public const string OpenFolder = "OpenFolder";
 }
 
 public static class BindingColorThemes
@@ -63,7 +66,7 @@ public sealed class ScreenshotSettings
 
 public sealed class ShortcutSettings
 {
-    public string OpenPanel { get; set; } = "Ctrl+Shift+Space";
+    public string OpenPanel { get; set; } = "Ctrl+Space";
     public string LauncherModifier { get; set; } = "Ctrl";
     public string Screenshot { get; set; } = "Ctrl+S";
     public string PinClipboard { get; set; } = "Ctrl+P";

@@ -379,6 +379,45 @@
             </Setter>
         </Style>
 
+        <Style x:Key="FolderColorButtonStyle"
+               TargetType="Button"
+               BasedOn="{StaticResource BindingColorButtonStyle}">
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+        </Style>
+
+        <Style x:Key="FolderTextBoxStyle" TargetType="TextBox">
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Foreground" Value="#D9FFFFFF"/>
+            <Setter Property="Background" Value="#12FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#1CFFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="CaretBrush" Value="White"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="InputBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="9">
+                            <ScrollViewer x:Name="PART_ContentHost"
+                                          Margin="{TemplateBinding Padding}"
+                                          VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="InputBorder" Property="BorderBrush" Value="#665B8BF7"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <DataTemplate x:Key="ScreenshotKeyContentTemplate">
             <Grid Width="65" Height="65">
                 <svgc:SvgViewbox Width="26"
@@ -408,6 +447,59 @@
                                   HorizontalAlignment="Center"
                                   VerticalAlignment="Center"/>
                 <TextBlock Text="{Binding}" Style="{StaticResource KeyLabelStyle}"/>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="FolderKeyContentTemplate">
+            <Grid Width="65" Height="65">
+                <Grid Width="54" Height="54"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center">
+                    <svgc:SvgViewbox Width="48"
+                                      Height="48"
+                                      Source="/Assets/Launcher/binding-folder.svg"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding DisplayName}"
+                               Width="34"
+                               Margin="0,19,0,0"
+                               Foreground="White"
+                               FontSize="9"
+                               FontWeight="SemiBold"
+                               TextAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Top"/>
+                    <TextBlock Text="{Binding Key}"
+                               Style="{StaticResource KeyLabelStyle}"
+                               FontSize="9"
+                               Margin="0,0,5,4"/>
+                </Grid>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="FolderPopupKeyContentTemplate">
+            <Grid Width="52" Height="52" ClipToBounds="True">
+                <svgc:SvgViewbox Width="46"
+                                  Height="46"
+                                  Source="/Assets/Launcher/binding-folder.svg"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding DisplayName}"
+                           Width="34"
+                           Margin="0,20,0,0"
+                           Foreground="White"
+                           FontSize="8.5"
+                           FontWeight="SemiBold"
+                           TextAlignment="Center"
+                           TextTrimming="CharacterEllipsis"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Top"/>
+                <TextBlock Text="{Binding Key}"
+                           Foreground="#99FFFFFF"
+                           FontSize="8.5"
+                           FontWeight="SemiBold"
+                           Margin="0,0,5,4"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Bottom"/>
             </Grid>
         </DataTemplate>
     </Window.Resources>
@@ -625,21 +717,176 @@
                                       Color="#000000"
                                       Opacity="0.6"/>
                 </Border.Effect>
-                <Button Style="{StaticResource PopupRowButtonStyle}"
+                <StackPanel>
+                    <Button Style="{StaticResource PopupRowButtonStyle}"
+                            ToolTip="绑定文件夹"
+                            Click="UnboundFolderButton_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <svgc:SvgViewbox Width="16"
+                                              Height="16"
+                                              Source="/Assets/Launcher/binding-folder-muted.svg"
+                                              VerticalAlignment="Center"/>
+                            <TextBlock Text="文件夹"
+                                       Margin="11,0,0,0"
+                                       FontSize="13"
+                                       FontWeight="Medium"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource PopupRowButtonStyle}"
                         ToolTip="绑定工具"
                         Click="UnboundToolButton_Click">
-                    <StackPanel Orientation="Horizontal">
-                        <svgc:SvgViewbox Width="16"
-                                          Height="16"
-                                          Source="/Assets/Launcher/binding-tool.svg"
-                                          VerticalAlignment="Center"/>
-                        <TextBlock Text="工具"
-                                   Margin="11,0,0,0"
-                                   FontSize="13"
-                                   FontWeight="Medium"
-                                   VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal">
+                            <svgc:SvgViewbox Width="16"
+                                              Height="16"
+                                              Source="/Assets/Launcher/binding-tool.svg"
+                                              VerticalAlignment="Center"/>
+                            <TextBlock Text="工具"
+                                       Margin="11,0,0,0"
+                                       FontSize="13"
+                                       FontWeight="Medium"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+        </Popup>
+
+        <Popup x:Name="FolderSettingsPopup"
+               AllowsTransparency="True"
+               Placement="MousePoint"
+               StaysOpen="False"
+               Closed="BindingPopup_Closed">
+            <Border Width="380"
+                    Height="435"
+                    Background="#F20E0E16"
+                    BorderBrush="#14FFFFFF"
+                    BorderThickness="1"
+                    CornerRadius="18"
+                    Padding="24">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="80"
+                                      Direction="270"
+                                      ShadowDepth="24"
+                                      Color="#000000"
+                                      Opacity="0.7"/>
+                </Border.Effect>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="42"/>
+                        <RowDefinition Height="94"/>
+                        <RowDefinition Height="62"/>
+                        <RowDefinition Height="62"/>
+                        <RowDefinition Height="55"/>
+                        <RowDefinition Height="58"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid>
+                        <StackPanel>
+                            <TextBlock x:Name="FolderSettingsTitleText"
+                                       Text="添加绑定"
+                                       Foreground="#F0FFFFFF"
+                                       FontSize="15"
+                                       FontWeight="SemiBold"/>
+                            <TextBlock x:Name="FolderSettingsShortcutText"
+                                       Margin="0,1,0,0"
+                                       Foreground="#4DFFFFFF"
+                                       FontSize="11"/>
+                        </StackPanel>
+                        <Button HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
+                                Style="{StaticResource PopupCloseButtonStyle}"
+                                ToolTip="关闭"
+                                Click="CloseBindingPopups_Click">
+                            <svgc:SvgViewbox Source="/Assets/Launcher/binding-close.svg"/>
+                        </Button>
+                    </Grid>
+
+                    <Border x:Name="FolderPreviewBorder"
+                            Grid.Row="1"
+                            Width="54"
+                            Height="54"
+                            CornerRadius="12"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Background="{StaticResource CobaltGradient}">
+                        <Grid>
+                            <svgc:SvgViewbox Width="48" Height="48"
+                                              Source="/Assets/Launcher/binding-folder.svg"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                            <TextBlock x:Name="FolderPreviewNameText"
+                                       Text=""
+                                       Width="34"
+                                       Margin="0,22,0,0"
+                                       Foreground="White"
+                                       FontSize="9"
+                                       FontWeight="SemiBold"
+                                       TextAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Top"/>
+                            <TextBlock x:Name="FolderPreviewKeyText"
+                                       Text="W"
+                                       Foreground="#99FFFFFF"
+                                       FontSize="9"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,5,4"
+                                       HorizontalAlignment="Right"
+                                       VerticalAlignment="Bottom"/>
+                        </Grid>
+                    </Border>
+
+                    <StackPanel Grid.Row="2">
+                        <TextBlock Text="名称" Foreground="#8CFFFFFF" FontSize="11" FontWeight="Medium" Margin="0,0,0,5"/>
+                        <TextBox x:Name="FolderNameTextBox"
+                                 Style="{StaticResource FolderTextBoxStyle}"
+                                 MaxLength="16"
+                                 TextChanged="FolderBindingInput_TextChanged"
+                                 ToolTip="输入面板上显示的名称"/>
                     </StackPanel>
-                </Button>
+
+                    <StackPanel Grid.Row="3">
+                        <TextBlock Text="文件夹路径" Foreground="#8CFFFFFF" FontSize="11" FontWeight="Medium" Margin="0,0,0,5"/>
+                        <TextBox x:Name="FolderPathTextBox"
+                                 Style="{StaticResource FolderTextBoxStyle}"
+                                 FontFamily="Cascadia Mono, Consolas"
+                                 FontSize="12"
+                                 TextChanged="FolderBindingInput_TextChanged"
+                                 GotKeyboardFocus="FolderPathTextBox_GotKeyboardFocus"
+                                 ToolTip="首次聚焦选择文件夹，之后可直接修改路径"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="4">
+                        <TextBlock Text="颜色" Foreground="#8CFFFFFF" FontSize="11" FontWeight="Medium"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                            <Button Style="{StaticResource FolderColorButtonStyle}" Margin="0,0,8,0" Tag="Violet" Background="{StaticResource VioletGradient}" Click="FolderBindingColorButton_Click"/>
+                            <Button Style="{StaticResource FolderColorButtonStyle}" Margin="0,0,8,0" Tag="Cobalt" Background="{StaticResource CobaltGradient}" Click="FolderBindingColorButton_Click"/>
+                            <Button Style="{StaticResource FolderColorButtonStyle}" Margin="0,0,8,0" Tag="Indigo" Background="{StaticResource IndigoGradient}" Click="FolderBindingColorButton_Click"/>
+                            <Button Style="{StaticResource FolderColorButtonStyle}" Margin="0,0,8,0" Tag="Grape" Background="{StaticResource GrapeGradient}" Click="FolderBindingColorButton_Click"/>
+                            <Button Style="{StaticResource FolderColorButtonStyle}" Margin="0,0,8,0" Tag="Ocean" Background="{StaticResource OceanGradient}" Click="FolderBindingColorButton_Click"/>
+                            <Button Style="{StaticResource FolderColorButtonStyle}" Tag="Teal" Background="{StaticResource TealGradient}" Click="FolderBindingColorButton_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Grid Grid.Row="5" Margin="0,20,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="110"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0"
+                                Style="{StaticResource PopupActionButtonStyle}"
+                                Content="取消"
+                                Click="CloseBindingPopups_Click"/>
+                        <Button x:Name="FolderSaveButton"
+                                Grid.Column="2"
+                                Style="{StaticResource PopupActionButtonStyle}"
+                                Content="保存绑定"
+                                IsEnabled="False"
+                                Click="SaveFolderBinding_Click"/>
+                    </Grid>
+                </Grid>
             </Border>
         </Popup>
 
@@ -868,7 +1115,8 @@
                                        Foreground="#F0FFFFFF"
                                        FontSize="15"
                                        FontWeight="SemiBold"/>
-                            <TextBlock Text="工具"
+                            <TextBlock x:Name="BoundPopupBindingTypeText"
+                                       Text="工具"
                                        Margin="0,1,0,0"
                                        Foreground="#8CFFFFFF"
                                        FontSize="11"/>
