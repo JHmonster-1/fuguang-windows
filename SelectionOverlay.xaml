@@ -591,7 +591,7 @@
                     Background="#E61B2230"
                     IsHitTestVisible="False">
                 <TextBlock x:Name="InstructionText"
-                           Text="拖动选择截图区域 · Esc 或右键取消"
+                           Text="移动鼠标自动选区 · Ctrl+滚轮切换 · Tab 全屏 · 单击确认"
                            Foreground="White"
                            FontFamily="Microsoft YaHei UI"
                            FontSize="13"/>

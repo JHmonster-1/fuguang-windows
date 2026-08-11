@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
@@ -110,6 +111,12 @@ public partial class SelectionOverlay : Window
     private string? _qrCodeContent;
     private Color _magnifierColor = Colors.Black;
     private bool _magnifierUsesRgb;
+    private IReadOnlyList<AutoSelectionCandidate> _autoSelectionCandidates = [];
+    private int _autoSelectionIndex;
+    private bool _isAutoSelectionPreview;
+    private bool _isAutoSelectionFullscreen;
+    private bool _isAutoSelectionPressPending;
+    private IntPtr _overlayHandle;
 
     public SelectionOverlay(
         ScreenCaptureResult capture,
@@ -189,6 +196,8 @@ public partial class SelectionOverlay : Window
         PositionInitialToolbar();
         PositionInstruction();
         _lastPointerPosition = ClampPoint(Mouse.GetPosition(CaptureSurface));
+        _overlayHandle = new WindowInteropHelper(this).Handle;
+        UpdateAutomaticSelection(_lastPointerPosition, forceRefresh: true);
         UpdateMagnifier(_lastPointerPosition);
         Activate();
         Focus();
@@ -229,6 +238,19 @@ public partial class SelectionOverlay : Window
         {
             UpdateFixedSelectionPreview(point);
             ConfirmSelection();
+            e.Handled = true;
+            return;
+        }
+
+        if (!_hasConfirmedSelection
+            && _fixedPixelSize is null
+            && _isAutoSelectionPreview
+            && !_selectionBounds.IsEmpty)
+        {
+            ConfirmSelection();
+            _isAutoSelectionPressPending = true;
+            _pointerAnchor = point;
+            CaptureSurface.CaptureMouse();
             e.Handled = true;
             return;
         }
@@ -303,6 +325,24 @@ public partial class SelectionOverlay : Window
         _lastPointerPosition = point;
         UpdateMagnifier(point);
 
+        if (_isAutoSelectionPressPending)
+        {
+            if (e.LeftButton != MouseButtonState.Pressed)
+            {
+                EndAutomaticSelectionPress();
+                return;
+            }
+
+            if (Math.Abs(point.X - _pointerAnchor.X) >= SystemParameters.MinimumHorizontalDragDistance
+                || Math.Abs(point.Y - _pointerAnchor.Y) >= SystemParameters.MinimumVerticalDragDistance)
+            {
+                BeginManualSelectionFromAutomaticPreview(point);
+            }
+
+            e.Handled = true;
+            return;
+        }
+
         if (_isArrowPolylineCreating && _rectangleInteraction == RectangleInteraction.None)
         {
             UpdateArrowPolylinePreview(ClampPointToSelection(point));
@@ -347,6 +387,13 @@ public partial class SelectionOverlay : Window
                 return;
             }
 
+            if (!_hasConfirmedSelection && _fixedPixelSize is null)
+            {
+                UpdateAutomaticSelection(point);
+                Cursor = Cursors.Cross;
+                return;
+            }
+
             UpdatePointerCursor(point);
             return;
         }
@@ -376,6 +423,13 @@ public partial class SelectionOverlay : Window
 
     private void CaptureSurface_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
+        if (_isAutoSelectionPressPending)
+        {
+            EndAutomaticSelectionPress();
+            e.Handled = true;
+            return;
+        }
+
         if (_rectangleInteraction != RectangleInteraction.None)
         {
             if (_rectangleInteraction == RectangleInteraction.Create
@@ -2511,6 +2565,173 @@ public partial class SelectionOverlay : Window
         };
     }
 
+    private void UpdateAutomaticSelection(System.Windows.Point point, bool forceRefresh = false)
+    {
+        if (_hasConfirmedSelection
+            || _fixedPixelSize is not null
+            || _isProcessing
+            || ActualWidth <= 0
+            || ActualHeight <= 0
+            || _overlayHandle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var screenPoint = OverlayPointToScreenPixel(point);
+        var candidates = AutoSelectionService.GetCandidates(
+            screenPoint,
+            _overlayHandle,
+            _capture.PixelBounds);
+        var candidatesChanged = forceRefresh || !HaveSameCandidates(_autoSelectionCandidates, candidates);
+        _autoSelectionCandidates = candidates;
+        if (candidatesChanged)
+        {
+            _autoSelectionIndex = 0;
+        }
+        else if (_autoSelectionCandidates.Count > 0)
+        {
+            _autoSelectionIndex = Math.Clamp(_autoSelectionIndex, 0, _autoSelectionCandidates.Count - 1);
+        }
+
+        ApplyAutomaticSelectionPreview();
+    }
+
+    private void BeginManualSelectionFromAutomaticPreview(System.Windows.Point point)
+    {
+        _isAutoSelectionPressPending = false;
+        _isAutoSelectionPreview = false;
+        _isAutoSelectionFullscreen = false;
+        _qrDetectionCancellation?.Cancel();
+        _selectedImage = null;
+        _hasConfirmedSelection = false;
+        _interaction = SelectionInteraction.Create;
+        _boundsAtDragStart = new Rect(_pointerAnchor, _pointerAnchor);
+        HideToolbars();
+        SelectionHandles.Visibility = Visibility.Collapsed;
+        InstructionPanel.Visibility = Visibility.Collapsed;
+        SetSelectionFromPoints(_pointerAnchor, point);
+        UpdateMagnifier(point);
+        DiagnosticLog.Write("自动预选按住拖动，已切换为自由框选。");
+    }
+
+    private void EndAutomaticSelectionPress()
+    {
+        _isAutoSelectionPressPending = false;
+        if (CaptureSurface.IsMouseCaptured)
+        {
+            CaptureSurface.ReleaseMouseCapture();
+        }
+    }
+
+    private void CycleAutomaticSelection(int direction)
+    {
+        if (_autoSelectionCandidates.Count == 0)
+        {
+            UpdateAutomaticSelection(_lastPointerPosition, forceRefresh: true);
+        }
+
+        if (_autoSelectionCandidates.Count == 0)
+        {
+            return;
+        }
+
+        _isAutoSelectionFullscreen = false;
+        _autoSelectionIndex = Math.Clamp(
+            _autoSelectionIndex + Math.Sign(direction),
+            0,
+            _autoSelectionCandidates.Count - 1);
+        ApplyAutomaticSelectionPreview();
+        DiagnosticLog.Write(
+            $"自动选区层级切换：{_autoSelectionIndex + 1}/{_autoSelectionCandidates.Count}，尺寸 {GetCurrentPixelSizeText()}。");
+    }
+
+    private void ApplyAutomaticSelectionPreview()
+    {
+        if (_hasConfirmedSelection
+            || _fixedPixelSize is not null
+            || ActualWidth <= 0
+            || ActualHeight <= 0)
+        {
+            return;
+        }
+
+        System.Drawing.Rectangle pixelBounds;
+        if (_isAutoSelectionFullscreen)
+        {
+            pixelBounds = AutoSelectionService.GetCurrentScreenBounds(
+                OverlayPointToScreenPixel(_lastPointerPosition),
+                _capture.PixelBounds);
+        }
+        else if (_autoSelectionCandidates.Count > 0)
+        {
+            _autoSelectionIndex = Math.Clamp(_autoSelectionIndex, 0, _autoSelectionCandidates.Count - 1);
+            pixelBounds = _autoSelectionCandidates[_autoSelectionIndex].PixelBounds;
+        }
+        else
+        {
+            _isAutoSelectionPreview = false;
+            _selectionBounds = Rect.Empty;
+            SelectionFrame.Visibility = Visibility.Collapsed;
+            SelectionSizeText.Text = "等待自动选区";
+            UpdateDimmer();
+            return;
+        }
+
+        var bounds = PixelRectToOverlayBounds(pixelBounds);
+        if (bounds.Width < MinimumSelectionSize || bounds.Height < MinimumSelectionSize)
+        {
+            return;
+        }
+
+        _isAutoSelectionPreview = true;
+        SetSelectionBounds(bounds);
+        UpdateDimmer();
+        SelectionHandles.Visibility = Visibility.Collapsed;
+        SelectionSizeText.Text = $"{pixelBounds.Width} × {pixelBounds.Height}";
+    }
+
+    private System.Drawing.Point OverlayPointToScreenPixel(System.Windows.Point point)
+    {
+        var scaleX = _capture.Image.PixelWidth / Math.Max(1, ActualWidth);
+        var scaleY = _capture.Image.PixelHeight / Math.Max(1, ActualHeight);
+        var x = _capture.PixelBounds.Left + (int)Math.Floor(point.X * scaleX);
+        var y = _capture.PixelBounds.Top + (int)Math.Floor(point.Y * scaleY);
+        return new System.Drawing.Point(
+            Math.Clamp(x, _capture.PixelBounds.Left, _capture.PixelBounds.Right - 1),
+            Math.Clamp(y, _capture.PixelBounds.Top, _capture.PixelBounds.Bottom - 1));
+    }
+
+    private Rect PixelRectToOverlayBounds(System.Drawing.Rectangle rectangle)
+    {
+        var scaleX = ActualWidth / Math.Max(1, _capture.Image.PixelWidth);
+        var scaleY = ActualHeight / Math.Max(1, _capture.Image.PixelHeight);
+        return new Rect(
+            (rectangle.Left - _capture.PixelBounds.Left) * scaleX,
+            (rectangle.Top - _capture.PixelBounds.Top) * scaleY,
+            rectangle.Width * scaleX,
+            rectangle.Height * scaleY);
+    }
+
+    private static bool HaveSameCandidates(
+        IReadOnlyList<AutoSelectionCandidate> left,
+        IReadOnlyList<AutoSelectionCandidate> right)
+    {
+        if (left.Count != right.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < left.Count; index++)
+        {
+            if (left[index].PixelBounds != right[index].PixelBounds)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private void SetSelectionBounds(Rect bounds)
     {
         var left = Math.Clamp(bounds.Left, 0, ActualWidth);
@@ -2533,7 +2754,9 @@ public partial class SelectionOverlay : Window
     private void UpdateDimmer()
     {
         FullDimmer.Visibility = Visibility.Collapsed;
-        if (!_hasConfirmedSelection && _interaction != SelectionInteraction.Create)
+        if (!_hasConfirmedSelection
+            && _interaction != SelectionInteraction.Create
+            && !_isAutoSelectionPreview)
         {
             DimTop.Visibility = Visibility.Collapsed;
             DimBottom.Visibility = Visibility.Collapsed;
@@ -3311,11 +3534,21 @@ public partial class SelectionOverlay : Window
         DimRight.Visibility = Visibility.Collapsed;
         FullDimmer.Visibility = Visibility.Collapsed;
         InstructionPanel.Visibility = Visibility.Visible;
+        _isAutoSelectionPreview = false;
+        _isAutoSelectionFullscreen = false;
+        _isAutoSelectionPressPending = false;
+        _autoSelectionCandidates = [];
+        _autoSelectionIndex = 0;
         SelectionSizeText.Text = _fixedPixelSize is null
             ? "等待框选"
             : $"{(int)_fixedPixelSize.Value.Width} × {(int)_fixedPixelSize.Value.Height}";
         PositionInitialToolbar();
         PositionInstruction();
+        if (_fixedPixelSize is null)
+        {
+            InstructionText.Text = "移动鼠标自动选区 · Ctrl+滚轮切换 · Tab 全屏 · 单击确认";
+            UpdateAutomaticSelection(_lastPointerPosition, forceRefresh: true);
+        }
         UpdateMagnifier(_lastPointerPosition);
         Cursor = Cursors.Cross;
     }
@@ -3427,7 +3660,7 @@ public partial class SelectionOverlay : Window
     {
         _fixedPixelSize = null;
         SizeModeText.Text = "自由尺寸";
-        InstructionText.Text = "拖动选择截图区域 · Esc 或右键取消";
+        InstructionText.Text = "移动鼠标自动选区 · Ctrl+滚轮切换 · Tab 全屏 · 单击确认";
         SizePopup.IsOpen = false;
         ResetSelection();
         RefocusOverlay();
@@ -4135,6 +4368,16 @@ public partial class SelectionOverlay : Window
 
     private void Window_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        if (!_hasConfirmedSelection
+            && _fixedPixelSize is null
+            && !_isProcessing
+            && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            CycleAutomaticSelection(Math.Sign(e.Delta));
+            e.Handled = true;
+            return;
+        }
+
         var isShapeTool = _activeAnnotationTool is AnnotationTool.Rectangle or AnnotationTool.Ellipse;
         var isTextTool = _activeAnnotationTool == AnnotationTool.Text;
         if ((!isShapeTool && !isTextTool)
@@ -5017,6 +5260,17 @@ public partial class SelectionOverlay : Window
 
     private void Window_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        if (!_hasConfirmedSelection && _fixedPixelSize is null && e.Key == Key.Tab)
+        {
+            _isAutoSelectionFullscreen = !_isAutoSelectionFullscreen;
+            ApplyAutomaticSelectionPreview();
+            DiagnosticLog.Write(_isAutoSelectionFullscreen
+                ? "自动选区已切换为当前屏幕全屏。"
+                : "自动选区已恢复窗口层级候选。");
+            e.Handled = true;
+            return;
+        }
+
         if (!_hasConfirmedSelection && MagnifierPanel.Visibility == Visibility.Visible)
         {
             if (e.Key is Key.LeftShift or Key.RightShift)
