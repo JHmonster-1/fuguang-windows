@@ -6,9 +6,9 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using Fuguang.Spike.Services;
+using Jiyong.Spike.Services;
 
-namespace Fuguang.Spike;
+namespace Jiyong.Spike;
 
 public partial class PinWindow : Window
 {

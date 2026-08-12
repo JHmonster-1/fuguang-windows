@@ -1,11 +1,11 @@
-namespace Fuguang.Spike.Services;
+namespace Jiyong.Spike.Services;
 
 public static class DiagnosticLog
 {
     private static readonly object SyncRoot = new();
     private static readonly string LogDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "FuguangSpike");
+        "JiyongSpike");
 
     public static string LogPath { get; } = Path.Combine(LogDirectory, "spike.log");
 

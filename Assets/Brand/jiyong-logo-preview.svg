@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
+  <title id="title">即用 Logo 应用预览</title>
+  <desc id="desc">即用 Logo 在深色面板、浅色背景、小尺寸图标和单色场景下的应用效果</desc>
+  <defs>
+    <linearGradient id="page" x1="0" y1="0" x2="1200" y2="760" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F7F6FA"/><stop offset="1" stop-color="#ECEAF3"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#B07CF8"/><stop offset=".48" stop-color="#8B7CF8"/><stop offset="1" stop-color="#6245E0"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="24" stdDeviation="30" flood-color="#151320" flood-opacity="0.18"/>
+    </filter>
+    <symbol id="mark" viewBox="0 0 512 512">
+      <path d="M286 139H200c-45.29 0-82 36.71-82 82v70c0 45.29 36.71 82 82 82h86" fill="none" stroke="#FFF" stroke-width="30" stroke-linecap="round"/>
+      <path d="M263 159 181 271h72l-27 91 119-130h-75l25-73h-32Z" fill="#FFF"/>
+      <path d="m335 208 70 48-70 48v-32h-67v-32h67v-32Z" fill="#FFF"/>
+    </symbol>
+  </defs>
+  <rect width="1200" height="760" fill="url(#page)"/>
+  <text x="72" y="78" fill="#171622" font-family="Inter, 'Microsoft YaHei UI', sans-serif" font-size="34" font-weight="700">即用 Logo</text>
+  <text x="72" y="114" fill="#777383" font-family="Inter, 'Microsoft YaHei UI', sans-serif" font-size="18">键帽是入口，闪电是速度，向右穿出是“即刻抵达”</text>
+
+  <g filter="url(#cardShadow)">
+    <rect x="72" y="158" width="690" height="444" rx="28" fill="#0E0E16" fill-opacity=".90"/>
+    <rect x="73" y="159" width="688" height="442" rx="27" fill="none" stroke="#FFF" stroke-opacity=".10" stroke-width="2"/>
+  </g>
+  <rect x="128" y="230" width="190" height="190" rx="48" fill="url(#brand)"/>
+  <use href="#mark" x="128" y="230" width="190" height="190"/>
+  <text x="360" y="318" fill="#FFF" fill-opacity=".94" font-family="Inter, 'Microsoft YaHei UI', sans-serif" font-size="64" font-weight="700" letter-spacing="-2">即用</text>
+  <text x="364" y="364" fill="#FFF" fill-opacity=".55" font-family="Inter, 'Microsoft YaHei UI', sans-serif" font-size="22" font-weight="500" letter-spacing="2">一键触发，即刻使用</text>
+  <line x1="128" y1="484" x2="706" y2="484" stroke="#FFF" stroke-opacity=".08"/>
+  <text x="128" y="532" fill="#FFF" fill-opacity=".30" font-family="Inter, 'Microsoft YaHei UI', sans-serif" font-size="15" letter-spacing="1">WINDOWS DESKTOP LAUNCHER</text>
+
+  <g filter="url(#cardShadow)">
+    <rect x="802" y="158" width="326" height="208" rx="24" fill="#FFF"/>
+  </g>
+  <rect x="846" y="202" width="120" height="120" rx="30" fill="url(#brand)"/>
+  <use href="#mark" x="846" y="202" width="120" height="120"/>
+  <text x="996" y="252" fill="#171622" font-family="Inter, 'Microsoft YaHei UI', sans-serif" font-size="34" font-weight="700">即用</text>
+  <text x="998" y="284" fill="#777383" font-family="Inter, 'Microsoft YaHei UI', sans-serif" font-size="15">主应用图标</text>
+
+  <g filter="url(#cardShadow)">
+    <rect x="802" y="394" width="326" height="208" rx="24" fill="#393840"/>
+  </g>
+  <g transform="translate(846 438)">
+    <rect width="72" height="72" rx="18" fill="url(#brand)"/>
+    <use href="#mark" width="72" height="72"/>
+    <rect x="94" width="48" height="48" rx="12" fill="url(#brand)"/>
+    <use href="#mark" x="94" width="48" height="48"/>
+    <rect x="162" width="32" height="32" rx="8" fill="url(#brand)"/>
+    <use href="#mark" x="162" width="32" height="32"/>
+  </g>
+  <text x="846" y="552" fill="#FFF" fill-opacity=".55" font-family="Inter, 'Microsoft YaHei UI', sans-serif" font-size="15">72 / 48 / 32 像素识别测试</text>
+  <text x="72" y="690" fill="#777383" font-family="Inter, 'Microsoft YaHei UI', sans-serif" font-size="16">主色 #8B7CF8　渐变 #B07CF8 → #6245E0　圆角比例 25%</text>
+</svg>

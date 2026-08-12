@@ -1,0 +1,21 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="240" height="240" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="&#229;&#141;&#179;&#231;&#148;&#168;&#228;&#184;&#187; Logo&#239;&#189;&#156;&#230;&#183;&#177;&#232;&#137;&#178;">
+<path id="Vector" d="M166.875 22.5H73.125C45.1656 22.5 22.5 45.1656 22.5 73.125V166.875C22.5 194.834 45.1656 217.5 73.125 217.5H166.875C194.834 217.5 217.5 194.834 217.5 166.875V73.125C217.5 45.1656 194.834 22.5 166.875 22.5Z" fill="url(#paint0_linear_0_4)"/>
+<path id="Vector_2" d="M73.125 22.5H166.875C194.836 22.5 217.5 45.1641 217.5 73.125V90.9375C176.25 65.625 118.125 59.0625 22.5 91.875V73.125C22.5 45.1641 45.1641 22.5 73.125 22.5Z" fill="url(#paint1_linear_0_4)"/>
+<path id="Vector_3" d="M166.875 22.9688H73.125C45.4245 22.9688 22.9688 45.4245 22.9688 73.125V166.875C22.9688 194.576 45.4245 217.031 73.125 217.031H166.875C194.576 217.031 217.031 194.576 217.031 166.875V73.125C217.031 45.4245 194.576 22.9688 166.875 22.9688Z" stroke="white" stroke-opacity="0.22" stroke-width="2"/>
+<path id="Vector_4" d="M134.062 65.1562H93.75C72.5203 65.1562 55.3125 82.3641 55.3125 103.594V136.406C55.3125 157.636 72.5203 174.844 93.75 174.844H134.062" stroke="white" stroke-width="30" stroke-linecap="round"/>
+<path id="Vector_5" d="M123.281 74.5312L84.8438 127.031H118.594L105.938 169.688L161.719 108.75H126.562L138.281 74.5312H123.281Z" fill="white"/>
+<path id="Vector_6" d="M157.031 97.5L189.844 120L157.031 142.5V127.5H125.625V112.5H157.031V97.5Z" fill="white"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_4" x1="38.4375" y1="25.3125" x2="201.562" y2="214.688" gradientUnits="userSpaceOnUse">
+<stop stop-color="#B07CF8"/>
+<stop offset="0.48" stop-color="#8B7CF8"/>
+<stop offset="1" stop-color="#6245E0"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_4" x1="120" y1="20.625" x2="120" y2="132.187" gradientUnits="userSpaceOnUse">
+<stop stop-color="white" stop-opacity="0.24"/>
+<stop offset="1" stop-color="white" stop-opacity="0"/>
+</linearGradient>
+</defs>
+</svg>

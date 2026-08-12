@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">即用单色标志</title>
+  <desc id="desc">由键帽轮廓和穿出闪电箭头组成的单色标志</desc>
+  <path d="M286 139H200c-45.29 0-82 36.71-82 82v70c0 45.29 36.71 82 82 82h86" fill="none" stroke="currentColor" stroke-width="30" stroke-linecap="round"/>
+  <path d="M263 159 181 271h72l-27 91 119-130h-75l25-73h-32Z" fill="currentColor"/>
+  <path d="m335 208 70 48-70 48v-32h-67v-32h67v-32Z" fill="currentColor"/>
+</svg>

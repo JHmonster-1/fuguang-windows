@@ -1,8 +1,8 @@
 using System.Threading;
 using System.Windows;
-using Fuguang.Spike.Services;
+using Jiyong.Spike.Services;
 
-namespace Fuguang.Spike;
+namespace Jiyong.Spike;
 
 public partial class App : System.Windows.Application
 {
@@ -13,11 +13,11 @@ public partial class App : System.Windows.Application
         base.OnStartup(e);
         DiagnosticLog.Write($"应用启动，参数：{string.Join(' ', e.Args)}");
 
-        _singleInstanceMutex = new Mutex(true, "FuguangSpike.SingleInstance", out var isFirstInstance);
+        _singleInstanceMutex = new Mutex(true, "JiyongSpike.SingleInstance", out var isFirstInstance);
         if (!isFirstInstance)
         {
             DiagnosticLog.Write("检测到重复实例，准备退出。");
-            MessageBox.Show("浮光技术 Spike 已在运行。请从系统托盘打开。", "浮光", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("即用技术 Spike 已在运行。请从系统托盘打开。", "即用", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
             return;
         }

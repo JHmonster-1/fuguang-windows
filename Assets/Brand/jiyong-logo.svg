@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">即用 Logo</title>
+  <desc id="desc">紫色渐变圆角键帽与向右穿出的白色闪电箭头</desc>
+  <defs>
+    <linearGradient id="brand" x1="82" y1="54" x2="430" y2="458" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#B07CF8"/>
+      <stop offset="0.48" stop-color="#8B7CF8"/>
+      <stop offset="1" stop-color="#6245E0"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="256" y1="44" x2="256" y2="282" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g>
+    <rect x="48" y="48" width="416" height="416" rx="108" fill="url(#brand)"/>
+    <path d="M156 48h200c59.65 0 108 48.35 108 108v38C376 140 252 126 48 196v-40C48 96.35 96.35 48 156 48Z" fill="url(#shine)"/>
+    <rect x="49" y="49" width="414" height="414" rx="107" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2"/>
+  </g>
+  <path d="M286 139H200c-45.29 0-82 36.71-82 82v70c0 45.29 36.71 82 82 82h86" fill="none" stroke="#FFFFFF" stroke-width="30" stroke-linecap="round"/>
+  <path d="M263 159 181 271h72l-27 91 119-130h-75l25-73h-32Z" fill="#FFFFFF"/>
+  <path d="m335 208 70 48-70 48v-32h-67v-32h67v-32Z" fill="#FFFFFF"/>
+</svg>

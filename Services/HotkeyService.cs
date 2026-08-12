@@ -2,9 +2,9 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
-using Fuguang.Spike.Models;
+using Jiyong.Spike.Models;
 
-namespace Fuguang.Spike.Services;
+namespace Jiyong.Spike.Services;
 
 public sealed class HotkeyService : IDisposable
 {

@@ -5,7 +5,7 @@ using System.Windows;
 using System.Windows.Media.Imaging;
 using Forms = System.Windows.Forms;
 
-namespace Fuguang.Spike.Services;
+namespace Jiyong.Spike.Services;
 
 public sealed class ScreenCaptureResult
 {

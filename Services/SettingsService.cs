@@ -1,12 +1,13 @@
 using System.Text.Json;
-using Fuguang.Spike.Models;
+using Jiyong.Spike.Models;
 
-namespace Fuguang.Spike.Services;
+namespace Jiyong.Spike.Services;
 
 public sealed class SettingsService
 {
     private readonly string _settingsDirectory;
     private readonly string _settingsPath;
+    private readonly string _legacySettingsPath;
     private readonly JsonSerializerOptions _jsonOptions = new()
     {
         WriteIndented = true
@@ -16,27 +17,41 @@ public sealed class SettingsService
     {
         _settingsDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "FuguangSpike");
+            "JiyongSpike");
         _settingsPath = Path.Combine(_settingsDirectory, "settings.json");
+        _legacySettingsPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "FuguangSpike",
+            "settings.json");
     }
 
     public string SettingsPath => _settingsPath;
 
     public AppSettings Load()
     {
+        var sourcePath = File.Exists(_settingsPath) ? _settingsPath : _legacySettingsPath;
+
         try
         {
-            if (!File.Exists(_settingsPath))
+            if (!File.Exists(sourcePath))
             {
                 return new AppSettings();
             }
 
-            var json = File.ReadAllText(_settingsPath);
-            return JsonSerializer.Deserialize<AppSettings>(json, _jsonOptions) ?? new AppSettings();
+            var settings = JsonSerializer.Deserialize<AppSettings>(
+                File.ReadAllText(sourcePath),
+                _jsonOptions) ?? new AppSettings();
+
+            if (!string.Equals(sourcePath, _settingsPath, StringComparison.OrdinalIgnoreCase))
+            {
+                Save(settings);
+            }
+
+            return settings;
         }
         catch
         {
-            BackupBrokenSettings();
+            BackupBrokenSettings(sourcePath);
             return new AppSettings();
         }
     }
@@ -49,20 +64,19 @@ public sealed class SettingsService
         File.Move(temporaryPath, _settingsPath, true);
     }
 
-    private void BackupBrokenSettings()
+    private static void BackupBrokenSettings(string sourcePath)
     {
         try
         {
-            if (!File.Exists(_settingsPath))
+            if (!File.Exists(sourcePath))
             {
                 return;
             }
 
-            Directory.CreateDirectory(_settingsDirectory);
             var backupPath = Path.Combine(
-                _settingsDirectory,
+                Path.GetDirectoryName(sourcePath)!,
                 $"settings.broken.{DateTime.Now:yyyyMMddHHmmss}.json");
-            File.Move(_settingsPath, backupPath, true);
+            File.Move(sourcePath, backupPath, true);
         }
         catch
         {

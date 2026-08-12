@@ -2,7 +2,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using DrawingPoint = System.Drawing.Point;
 
-namespace Fuguang.Spike.Services;
+namespace Jiyong.Spike.Services;
 
 public sealed record AutoSelectionCandidate(Rectangle PixelBounds);
 

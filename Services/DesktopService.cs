@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Fuguang.Spike.Services;
+namespace Jiyong.Spike.Services;
 
 public static class DesktopService
 {

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Fuguang.Spike.Models;
+namespace Jiyong.Spike.Models;
 
 public sealed class AppSettings
 {

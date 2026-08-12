@@ -8,11 +8,11 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
-using Fuguang.Spike.Models;
-using Fuguang.Spike.Services;
+using Jiyong.Spike.Models;
+using Jiyong.Spike.Services;
 using Forms = System.Windows.Forms;
 
-namespace Fuguang.Spike;
+namespace Jiyong.Spike;
 
 public partial class MainWindow : Window
 {
@@ -193,7 +193,7 @@ public partial class MainWindow : Window
     private void CreateTrayIcon()
     {
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("打开浮光", null, (_, _) => Dispatcher.Invoke(ShowPanel));
+        menu.Items.Add("打开即用", null, (_, _) => Dispatcher.Invoke(ShowPanel));
         menu.Items.Add("区域截图", null, (_, _) => Dispatcher.InvokeAsync(BeginScreenshotAsync));
         menu.Items.Add("钉住剪贴板", null, (_, _) => Dispatcher.Invoke(PinClipboardContent));
         menu.Items.Add("回到桌面", null, (_, _) => Dispatcher.InvokeAsync(ShowDesktopAsync));
@@ -202,12 +202,89 @@ public partial class MainWindow : Window
 
         _trayIcon = new Forms.NotifyIcon
         {
-            Text = "浮光技术 Spike",
-            Icon = SystemIcons.Application,
+            Text = "即用技术 Spike",
+            Icon = LoadBrandTrayIcon() ?? SystemIcons.Application,
             Visible = true,
             ContextMenuStrip = menu
         };
         _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(ShowPanel);
+    }
+
+    private static System.Drawing.Icon? LoadBrandTrayIcon()
+    {
+        try
+        {
+            var resource = Application.GetResourceStream(
+                new Uri("pack://application:,,,/Assets/Brand/jiyong-logo-64.png"));
+            if (resource is null)
+            {
+                return null;
+            }
+
+            using var source = new Bitmap(resource.Stream);
+            var visibleBounds = GetVisibleBounds(source);
+            using var trayBitmap = new Bitmap(
+                64,
+                64,
+                System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (var graphics = Graphics.FromImage(trayBitmap))
+            {
+                graphics.Clear(System.Drawing.Color.Transparent);
+                graphics.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighQuality;
+                graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+                graphics.DrawImage(
+                    source,
+                    new System.Drawing.Rectangle(1, 1, 62, 62),
+                    visibleBounds,
+                    GraphicsUnit.Pixel);
+            }
+
+            var iconHandle = trayBitmap.GetHicon();
+            try
+            {
+                using var icon = System.Drawing.Icon.FromHandle(iconHandle);
+                return (System.Drawing.Icon)icon.Clone();
+            }
+            finally
+            {
+                DestroyIcon(iconHandle);
+            }
+        }
+        catch (Exception error)
+        {
+            DiagnosticLog.Write($"加载即用品牌托盘图标失败，使用系统默认图标：{error.Message}");
+            return null;
+        }
+    }
+
+    private static System.Drawing.Rectangle GetVisibleBounds(Bitmap bitmap)
+    {
+        var minimumX = bitmap.Width;
+        var minimumY = bitmap.Height;
+        var maximumX = -1;
+        var maximumY = -1;
+
+        for (var y = 0; y < bitmap.Height; y++)
+        {
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                if (bitmap.GetPixel(x, y).A <= 8)
+                {
+                    continue;
+                }
+
+                minimumX = Math.Min(minimumX, x);
+                minimumY = Math.Min(minimumY, y);
+                maximumX = Math.Max(maximumX, x);
+                maximumY = Math.Max(maximumY, y);
+            }
+        }
+
+        return maximumX >= minimumX && maximumY >= minimumY
+            ? System.Drawing.Rectangle.FromLTRB(minimumX, minimumY, maximumX + 1, maximumY + 1)
+            : new System.Drawing.Rectangle(0, 0, bitmap.Width, bitmap.Height);
     }
 
     private void ShowPanel()
@@ -273,7 +350,7 @@ public partial class MainWindow : Window
                 try
                 {
                     ScreenCaptureService.CopyImageToClipboard(image);
-                    _trayIcon?.ShowBalloonTip(1200, "浮光", "截图已复制到剪贴板。按钉图快捷键即可固定到桌面。", Forms.ToolTipIcon.Info);
+                    _trayIcon?.ShowBalloonTip(1200, "即用", "截图已复制到剪贴板。按钉图快捷键即可固定到桌面。", Forms.ToolTipIcon.Info);
                 }
                 catch (Exception error)
                 {
@@ -444,7 +521,7 @@ public partial class MainWindow : Window
         {
             _settingsService.Save(_settings);
             DiagnosticLog.Write(
-                $"浮光面板快捷键已同步，共 {_settings.FunctionBindings.Items.Count} 个绑定。");
+                $"即用面板快捷键已同步，共 {_settings.FunctionBindings.Items.Count} 个绑定。");
         }
     }
 
@@ -1382,7 +1459,7 @@ public partial class MainWindow : Window
         }
         catch (InvalidOperationException error)
         {
-            DiagnosticLog.Write($"移动浮光面板失败：{error.Message}");
+            DiagnosticLog.Write($"移动即用面板失败：{error.Message}");
         }
     }
 
@@ -1411,9 +1488,14 @@ public partial class MainWindow : Window
 
     private static void ShowError(string message)
     {
-        MessageBox.Show(message, "浮光技术 Spike", MessageBoxButton.OK, MessageBoxImage.Warning);
+        MessageBox.Show(message, "即用技术 Spike", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DestroyIcon(IntPtr iconHandle);
+
 }

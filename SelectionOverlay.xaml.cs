@@ -9,13 +9,13 @@ using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
-using Fuguang.Spike.Services;
+using Jiyong.Spike.Services;
 using Microsoft.Win32;
 using ZXing;
 using ZXing.Common;
 using Forms = System.Windows.Forms;
 
-namespace Fuguang.Spike;
+namespace Jiyong.Spike;
 
 public sealed class PinRequestedEventArgs : EventArgs
 {
@@ -101,7 +101,7 @@ public partial class SelectionOverlay : Window
     private Color _brushColor = Color.FromRgb(255, 59, 48);
     private bool _isWatermarkPanelOpen;
     private bool _watermarkVisible;
-    private string _watermarkText = "浮光";
+    private string _watermarkText = "即用";
     private double _watermarkTransparency = 85;
     private double _watermarkAngle = 45;
     private Color _watermarkColor = Color.FromRgb(17, 17, 17);
@@ -124,6 +124,10 @@ public partial class SelectionOverlay : Window
         bool diagnosticsMode = false)
     {
         InitializeComponent();
+        AddHandler(
+            Keyboard.PreviewKeyDownEvent,
+            new System.Windows.Input.KeyEventHandler(Window_KeyDown),
+            handledEventsToo: true);
         _isSyncingWatermarkControls = false;
         SyncWatermarkControls();
         if (diagnosticsMode)
@@ -276,7 +280,8 @@ public partial class SelectionOverlay : Window
                 return;
             }
 
-            if (TryBeginRectanglePointerInteraction(point))
+            if (_activeAnnotationTool != AnnotationTool.Move
+                && TryBeginRectanglePointerInteraction(point))
             {
                 if (!_isTextEditing)
                 {
@@ -2354,7 +2359,42 @@ public partial class SelectionOverlay : Window
         var offsetY = point.Y - _pointerAnchor.Y;
         var left = Math.Clamp(_boundsAtDragStart.Left + offsetX, 0, Math.Max(0, ActualWidth - _boundsAtDragStart.Width));
         var top = Math.Clamp(_boundsAtDragStart.Top + offsetY, 0, Math.Max(0, ActualHeight - _boundsAtDragStart.Height));
+        var translatedX = left - _selectionBounds.Left;
+        var translatedY = top - _selectionBounds.Top;
+        TranslateAnnotations(translatedX, translatedY);
         SetSelectionBounds(new Rect(left, top, _boundsAtDragStart.Width, _boundsAtDragStart.Height));
+        RefreshRectangleAnnotationVisuals();
+    }
+
+    private void TranslateAnnotations(double offsetX, double offsetY)
+    {
+        if ((Math.Abs(offsetX) < double.Epsilon && Math.Abs(offsetY) < double.Epsilon)
+            || _rectangleAnnotations.Count == 0)
+        {
+            return;
+        }
+
+        for (var index = 0; index < _rectangleAnnotations.Count; index++)
+        {
+            var annotation = _rectangleAnnotations[index];
+            _rectangleAnnotations[index] = annotation with
+            {
+                Bounds = new Rect(
+                    annotation.Bounds.Left + offsetX,
+                    annotation.Bounds.Top + offsetY,
+                    annotation.Bounds.Width,
+                    annotation.Bounds.Height),
+                Start = new System.Windows.Point(
+                    annotation.Start.X + offsetX,
+                    annotation.Start.Y + offsetY),
+                End = new System.Windows.Point(
+                    annotation.End.X + offsetX,
+                    annotation.End.Y + offsetY),
+                Points = annotation.Points
+                    .Select(item => new System.Windows.Point(item.X + offsetX, item.Y + offsetY))
+                    .ToArray()
+            };
+        }
     }
 
     private void ResizeSelection(System.Windows.Point point)
@@ -2512,6 +2552,12 @@ public partial class SelectionOverlay : Window
                     SelectionInteraction.TopRight or SelectionInteraction.BottomLeft => Cursors.SizeNESW,
                     _ => Cursors.Cross
                 };
+                return;
+            }
+
+            if (_activeAnnotationTool == AnnotationTool.Move)
+            {
+                Cursor = _selectionBounds.Contains(point) ? Cursors.SizeAll : Cursors.Arrow;
                 return;
             }
 
@@ -2788,6 +2834,7 @@ public partial class SelectionOverlay : Window
             return;
         }
 
+        var isFirstConfirmation = !_hasConfirmedSelection;
         _selectedImage = CreateSelectedImage();
         _hasConfirmedSelection = true;
         MagnifierPanel.Visibility = Visibility.Collapsed;
@@ -2797,6 +2844,12 @@ public partial class SelectionOverlay : Window
         InstructionPanel.Visibility = Visibility.Collapsed;
         SelectionHandles.Visibility = Visibility.Visible;
         PositionSelectionHandles();
+        if (isFirstConfirmation)
+        {
+            _activeAnnotationTool = AnnotationTool.Move;
+            _selectedRectangleId = null;
+            UpdateAnnotationToolButtons();
+        }
         ShowToolbars();
         UpdatePointerCursor(_lastPointerPosition);
         DiagnosticLog.Write($"截图选区已确认，尺寸：{_selectedImage.PixelWidth}×{_selectedImage.PixelHeight}，等待用户操作。");
@@ -3459,19 +3512,105 @@ public partial class SelectionOverlay : Window
                                 : null;
         if (stylePanel is not null)
         {
-            var panelX = GetToolbarHorizontalPosition(stylePanel.ActualWidth, screenPadding);
-            var belowBottom = bottomY + BottomToolbar.ActualHeight + gap;
-            var maximumPanelY = Math.Max(
-                screenPadding,
-                ActualHeight - stylePanel.ActualHeight - screenPadding);
-            var belowFits = belowBottom <= maximumPanelY;
-            var aboveBottom = bottomY - stylePanel.ActualHeight - gap;
-            var panelY = belowFits
-                ? belowBottom
-                : Math.Clamp(aboveBottom, screenPadding, maximumPanelY);
+            stylePanel.UpdateLayout();
+            var panelWidth = stylePanel.ActualWidth;
+            var panelHeight = stylePanel.ActualHeight;
+            var panelX = GetToolbarHorizontalPosition(panelWidth, screenPadding);
+            var panelY = bottomY + BottomToolbar.ActualHeight + gap;
+
+            var verticalCandidates = new[]
+            {
+                bottomY + BottomToolbar.ActualHeight + gap,
+                bottomY - panelHeight - gap,
+                _selectionBounds.Top - panelHeight - gap,
+                _selectionBounds.Bottom + gap
+            };
+            var foundOutsidePlacement = false;
+            foreach (var candidateY in verticalCandidates)
+            {
+                if (!IsToolbarPlacementClear(panelX, candidateY, panelWidth, panelHeight, screenPadding))
+                {
+                    continue;
+                }
+
+                panelY = candidateY;
+                foundOutsidePlacement = true;
+                break;
+            }
+
+            if (!foundOutsidePlacement)
+            {
+                var leftSpace = _selectionBounds.Left - gap - screenPadding;
+                var rightSpace = ActualWidth - screenPadding - _selectionBounds.Right - gap;
+                var useLeftSide = leftSpace >= rightSpace;
+                var sideSpace = useLeftSide ? leftSpace : rightSpace;
+
+                if (sideSpace >= 180)
+                {
+                    stylePanel.MaxWidth = sideSpace;
+                    stylePanel.UpdateLayout();
+                    panelWidth = stylePanel.ActualWidth;
+                    panelHeight = stylePanel.ActualHeight;
+                    panelX = useLeftSide
+                        ? _selectionBounds.Left - gap - panelWidth
+                        : _selectionBounds.Right + gap;
+                    panelY = Math.Clamp(
+                        _selectionBounds.Top,
+                        screenPadding,
+                        Math.Max(screenPadding, ActualHeight - panelHeight - screenPadding));
+                    foundOutsidePlacement = true;
+                }
+            }
+
+            if (!foundOutsidePlacement)
+            {
+                var maximumPanelY = Math.Max(
+                    screenPadding,
+                    ActualHeight - panelHeight - screenPadding);
+                panelY = Math.Clamp(
+                    bottomY - panelHeight - gap,
+                    screenPadding,
+                    maximumPanelY);
+            }
+
             Canvas.SetLeft(stylePanel, Math.Round(panelX));
             Canvas.SetTop(stylePanel, Math.Round(panelY));
         }
+    }
+
+    private bool IsToolbarPlacementClear(
+        double left,
+        double top,
+        double width,
+        double height,
+        double screenPadding)
+    {
+        if (left < screenPadding
+            || top < screenPadding
+            || left + width > ActualWidth - screenPadding
+            || top + height > ActualHeight - screenPadding)
+        {
+            return false;
+        }
+
+        var candidate = new Rect(left, top, width, height);
+        if (candidate.IntersectsWith(_selectionBounds))
+        {
+            return false;
+        }
+
+        var topToolbarBounds = new Rect(
+            Canvas.GetLeft(TopToolbar),
+            Canvas.GetTop(TopToolbar),
+            TopToolbar.ActualWidth,
+            TopToolbar.ActualHeight);
+        var bottomToolbarBounds = new Rect(
+            Canvas.GetLeft(BottomToolbar),
+            Canvas.GetTop(BottomToolbar),
+            BottomToolbar.ActualWidth,
+            BottomToolbar.ActualHeight);
+        return !candidate.IntersectsWith(topToolbarBounds)
+            && !candidate.IntersectsWith(bottomToolbarBounds);
     }
 
     private double GetToolbarHorizontalPosition(double toolbarWidth, double screenPadding)
@@ -3805,6 +3944,28 @@ public partial class SelectionOverlay : Window
         ToggleAnnotationTool(AnnotationTool.Rectangle);
     }
 
+    private void MoveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isTextEditing)
+        {
+            FinishTextEditing();
+        }
+
+        if (_isArrowPolylineCreating)
+        {
+            FinishArrowPolylineCreation(includePreview: true);
+        }
+
+        _isWatermarkPanelOpen = false;
+        _activeAnnotationTool = AnnotationTool.Move;
+        _selectedRectangleId = null;
+        UpdateAnnotationToolButtons();
+        RefreshRectangleAnnotationVisuals();
+        ShowToolbars();
+        UpdatePointerCursor(_lastPointerPosition);
+        CaptureSurface.Focus();
+    }
+
     private void EllipseButton_Click(object sender, RoutedEventArgs e)
     {
         ToggleAnnotationTool(AnnotationTool.Ellipse);
@@ -3873,7 +4034,7 @@ public partial class SelectionOverlay : Window
         }
 
         _isWatermarkPanelOpen = false;
-        _activeAnnotationTool = _activeAnnotationTool == tool ? AnnotationTool.None : tool;
+        _activeAnnotationTool = _activeAnnotationTool == tool ? AnnotationTool.Move : tool;
         _selectedRectangleId = null;
         UpdateAnnotationToolButtons();
         RefreshRectangleAnnotationVisuals();
@@ -3904,6 +4065,11 @@ public partial class SelectionOverlay : Window
 
     private void UpdateAnnotationToolButtons()
     {
+        SetScreenshotToolbarButtonSelection(
+            MoveButton,
+            MoveDefaultIcon,
+            MoveSelectedIcon,
+            _activeAnnotationTool == AnnotationTool.Move);
         SetScreenshotToolbarButtonSelection(
             RectangleButton,
             RectangleDefaultIcon,
@@ -5093,7 +5259,7 @@ public partial class SelectionOverlay : Window
         DiagnosticLog.Write($"复制二维码内容失败：{lastError}");
         MessageBox.Show(
             "复制失败，剪贴板正被占用，请稍后重试。",
-            "浮光",
+            "即用",
             MessageBoxButton.OK,
             MessageBoxImage.Warning);
     }
@@ -5138,7 +5304,7 @@ public partial class SelectionOverlay : Window
         catch (Exception error)
         {
             DiagnosticLog.Write($"钉图失败：{error}");
-            MessageBox.Show("钉图失败，请重试。", "浮光", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("钉图失败，请重试。", "即用", MessageBoxButton.OK, MessageBoxImage.Warning);
             SetProcessing(false);
         }
     }
@@ -5169,7 +5335,7 @@ public partial class SelectionOverlay : Window
         catch (Exception error)
         {
             DiagnosticLog.Write($"复制截图失败：{error}");
-            MessageBox.Show("复制失败，剪贴板正被占用，请稍后重试。", "浮光", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("复制失败，剪贴板正被占用，请稍后重试。", "即用", MessageBoxButton.OK, MessageBoxImage.Warning);
             SetProcessing(false);
         }
     }
@@ -5197,7 +5363,7 @@ public partial class SelectionOverlay : Window
             Filter = "PNG 图片|*.png",
             DefaultExt = ".png",
             AddExtension = true,
-            FileName = $"浮光截图_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.png"
+            FileName = $"即用截图_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.png"
         };
 
         if (dialog.ShowDialog(this) != true)
@@ -5218,7 +5384,7 @@ public partial class SelectionOverlay : Window
         catch (Exception error)
         {
             DiagnosticLog.Write($"保存截图失败：{error}");
-            MessageBox.Show($"截图保存失败：{error.Message}", "浮光", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show($"截图保存失败：{error.Message}", "即用", MessageBoxButton.OK, MessageBoxImage.Warning);
             SetProcessing(false);
         }
     }
@@ -5230,6 +5396,7 @@ public partial class SelectionOverlay : Window
         CopyButton.IsEnabled = !isProcessing;
         DownloadButton.IsEnabled = !isProcessing;
         CloseButton.IsEnabled = !isProcessing;
+        MoveButton.IsEnabled = !isProcessing;
         RectangleButton.IsEnabled = !isProcessing;
         EllipseButton.IsEnabled = !isProcessing;
         ArrowButton.IsEnabled = !isProcessing;
@@ -5260,6 +5427,14 @@ public partial class SelectionOverlay : Window
 
     private void Window_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            SizePopup.IsOpen = false;
+            Close();
+            return;
+        }
+
         if (!_hasConfirmedSelection && _fixedPixelSize is null && e.Key == Key.Tab)
         {
             _isAutoSelectionFullscreen = !_isAutoSelectionFullscreen;
@@ -5300,11 +5475,6 @@ public partial class SelectionOverlay : Window
                 e.Handled = true;
                 FinishTextEditing();
             }
-            else if (e.Key == Key.Escape)
-            {
-                e.Handled = true;
-                CancelTextEditing();
-            }
             return;
         }
 
@@ -5336,17 +5506,6 @@ public partial class SelectionOverlay : Window
             return;
         }
 
-        if (e.Key == Key.Escape)
-        {
-            e.Handled = true;
-            SizePopup.IsOpen = false;
-            if (_isArrowPolylineCreating)
-            {
-                CancelArrowPolylineCreation();
-                return;
-            }
-            Close();
-        }
     }
 
     private void UpdateMagnifier(System.Windows.Point point)
@@ -5559,6 +5718,7 @@ public partial class SelectionOverlay : Window
     private enum AnnotationTool
     {
         None,
+        Move,
         Rectangle,
         Ellipse,
         Arrow,

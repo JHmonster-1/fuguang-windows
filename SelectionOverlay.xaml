@@ -1,8 +1,8 @@
-<Window x:Class="Fuguang.Spike.SelectionOverlay"
+<Window x:Class="Jiyong.Spike.SelectionOverlay"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:svgc="http://sharpvectors.codeplex.com/svgc/"
-        Title="浮光区域截图"
+        Title="即用区域截图"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -14,7 +14,6 @@
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="ClearType"
         TextOptions.TextHintingMode="Fixed"
-        PreviewKeyDown="Window_KeyDown"
         PreviewMouseWheel="Window_PreviewMouseWheel">
     <Window.Resources>
         <Style x:Key="ToolbarButtonStyle" TargetType="Button">
@@ -1263,7 +1262,7 @@
                                  Margin="6,0,0,0"
                                  Padding="7,4"
                                  MaxLength="16"
-                                 Text="浮光"
+                                 Text="即用"
                                  VerticalContentAlignment="Center"
                                  TextChanged="WatermarkTextBox_TextChanged"
                                  ToolTip="最多输入 16 个汉字"/>
@@ -1367,8 +1366,15 @@
                               VerticalScrollBarVisibility="Disabled"
                               CanContentScroll="False">
                     <StackPanel Orientation="Horizontal">
-                        <Button CommandParameter="移动" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
-                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/move.svg"/>
+                        <Button x:Name="MoveButton"
+                                CommandParameter="移动"
+                                Style="{StaticResource ScreenshotToolbarButtonStyle}"
+                                Click="MoveButton_Click"
+                                ToolTip="拖动截图区域">
+                            <Grid Width="17" Height="17">
+                                <svgc:SvgViewbox x:Name="MoveDefaultIcon" Source="/Assets/ScreenshotToolbar/move.svg"/>
+                                <svgc:SvgViewbox x:Name="MoveSelectedIcon" Visibility="Collapsed" Source="/Assets/ScreenshotToolbar/selected-move.svg"/>
+                            </Grid>
                         </Button>
                         <Button CommandParameter="备注" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
                             <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/note.svg"/>
