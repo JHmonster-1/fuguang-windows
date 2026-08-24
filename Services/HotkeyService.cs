@@ -44,12 +44,12 @@ public sealed class HotkeyService : IDisposable
         var errors = new List<string>();
         Register(OpenPanelId, "打开面板", shortcuts.OpenPanel, errors, _configuredIds);
 
-        var modifier = string.Equals(
-            shortcuts.LauncherModifier,
-            "Ctrl+Shift",
-            StringComparison.OrdinalIgnoreCase)
-            ? "Ctrl+Shift"
-            : "Ctrl";
+        var modifier = shortcuts.LauncherModifier?.ToUpperInvariant() switch
+        {
+            "CTRL+SHIFT" => "Ctrl+Shift",
+            "ALT" => "Alt",
+            _ => "Ctrl"
+        };
 
         for (var index = 0;
              index < bindings.Count && index < FunctionIdRangeSize;

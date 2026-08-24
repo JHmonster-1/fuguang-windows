@@ -393,6 +393,12 @@
             <Border x:Name="DimRight" Background="#99000000" Visibility="Collapsed" IsHitTestVisible="False"/>
             <Border x:Name="DimBottom" Background="#99000000" Visibility="Collapsed" IsHitTestVisible="False"/>
 
+            <Image x:Name="TranslationPreview"
+                   Visibility="Collapsed"
+                   Stretch="Fill"
+                   IsHitTestVisible="False"
+                   RenderOptions.BitmapScalingMode="HighQuality"/>
+
             <Border x:Name="SelectionFrame"
                     Visibility="Collapsed"
                     BorderBrush="#FF69A7FF"
@@ -631,6 +637,13 @@
                             Style="{StaticResource ToolbarButtonStyle}"
                             Click="ShadowButton_Click"
                             ToolTip="切换截图阴影"/>
+                    <Button x:Name="TranslateButton"
+                            Content="翻译"
+                            Margin="5,0,0,0"
+                            Style="{StaticResource PrimaryToolbarButtonStyle}"
+                            IsEnabled="False"
+                            Click="TranslateButton_Click"
+                            ToolTip="将当前选区翻译为简体中文"/>
                     <Border x:Name="QrResultPanel"
                             Visibility="Collapsed"
                             MaxWidth="420"

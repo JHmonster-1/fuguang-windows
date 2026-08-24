@@ -19,6 +19,7 @@ public partial class MainWindow : Window
 {
     private const string CtrlModifier = "Ctrl";
     private const string CtrlShiftModifier = "Ctrl+Shift";
+    private const string AltModifier = "Alt";
 
     private static readonly HashSet<string> SupportedBindingKeys =
     [
@@ -115,8 +116,7 @@ public partial class MainWindow : Window
     private void MainWindow_Deactivated(object? sender, EventArgs e)
     {
         DiagnosticLog.Write($"主窗口 Deactivated，诊断模式：{_diagnosticsMode}，截图中：{_isSelectingScreenshot}。");
-        if (_diagnosticsMode
-            || _isSelectingScreenshot
+        if (_isSelectingScreenshot
             || DateTime.UtcNow < _suppressAutoHideUntilUtc)
         {
             return;
@@ -143,8 +143,7 @@ public partial class MainWindow : Window
 
     private void OutsideClickMonitor_Tick(object? sender, EventArgs e)
     {
-        if (_diagnosticsMode
-            || !IsVisible
+        if (!IsVisible
             || _isSelectingScreenshot
             || DateTime.UtcNow < _suppressAutoHideUntilUtc)
         {
@@ -722,11 +721,13 @@ public partial class MainWindow : Window
 
     private static string NormalizeLauncherModifier(string? modifier)
     {
-        return string.Equals(
-            modifier,
-            CtrlShiftModifier,
-            StringComparison.OrdinalIgnoreCase)
-            ? CtrlShiftModifier
+        if (string.Equals(modifier, CtrlShiftModifier, StringComparison.OrdinalIgnoreCase))
+        {
+            return CtrlShiftModifier;
+        }
+
+        return string.Equals(modifier, AltModifier, StringComparison.OrdinalIgnoreCase)
+            ? AltModifier
             : CtrlModifier;
     }
 
@@ -796,10 +797,14 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (_isBindingPopupOpen && e.Key == Key.Escape)
+        if (e.Key == Key.Escape)
         {
             e.Handled = true;
             CloseBindingPopups();
+            _hotkeyService?.UnregisterPanelKeys();
+            _outsideClickMonitor.Stop();
+            Hide();
+            DiagnosticLog.Write("用户按 Esc，面板已隐藏。");
             return;
         }
 

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -46,6 +47,7 @@ public partial class SelectionOverlay : Window
     private readonly BitmapSource _captureBgra32;
     private readonly bool _enableQrDetection;
     private readonly bool _enableAutoElementDetection;
+    private readonly BaiduImageTranslationService _imageTranslationService = new();
     private readonly List<Ellipse> _selectionHandles = [];
     private readonly List<Ellipse> _rectangleAnnotationHandles = [];
     private readonly List<RectangleAnnotationState> _rectangleAnnotations = [];
@@ -110,7 +112,10 @@ public partial class SelectionOverlay : Window
     private bool _isSyncingWatermarkControls = true;
     private Canvas? _liveWatermarkLayer;
     private CancellationTokenSource? _qrDetectionCancellation;
+    private CancellationTokenSource? _translationCancellation;
     private string? _qrCodeContent;
+    private BitmapSource? _translatedImage;
+    private Rect _translatedSelectionBounds = Rect.Empty;
     private Color _magnifierColor = Colors.Black;
     private bool _magnifierUsesRgb;
     private IReadOnlyList<AutoSelectionCandidate> _autoSelectionCandidates = [];
@@ -170,6 +175,9 @@ public partial class SelectionOverlay : Window
             _qrDetectionCancellation?.Cancel();
             _qrDetectionCancellation?.Dispose();
             _qrDetectionCancellation = null;
+            _translationCancellation?.Cancel();
+            _translationCancellation?.Dispose();
+            _translationCancellation = null;
         };
         SizeChanged += (_, _) =>
         {
@@ -2809,7 +2817,13 @@ public partial class SelectionOverlay : Window
         var top = Math.Clamp(bounds.Top, 0, ActualHeight);
         var right = Math.Clamp(bounds.Right, left, ActualWidth);
         var bottom = Math.Clamp(bounds.Bottom, top, ActualHeight);
-        _selectionBounds = new Rect(left, top, right - left, bottom - top);
+        var nextBounds = new Rect(left, top, right - left, bottom - top);
+        if (_hasConfirmedSelection && nextBounds != _selectionBounds)
+        {
+            ClearTranslationPreview(cancelPendingRequest: true);
+        }
+
+        _selectionBounds = nextBounds;
 
         Canvas.SetLeft(SelectionFrame, _selectionBounds.Left);
         Canvas.SetTop(SelectionFrame, _selectionBounds.Top);
@@ -2862,6 +2876,7 @@ public partial class SelectionOverlay : Window
         var isFirstConfirmation = !_hasConfirmedSelection;
         _selectedImage = CreateSelectedImage();
         _hasConfirmedSelection = true;
+        TranslateButton.IsEnabled = _imageTranslationService.HasCredentials;
         MagnifierPanel.Visibility = Visibility.Collapsed;
         UpdateDimmer();
         SelectionSizeText.Text = $"{_selectedImage.PixelWidth} × {_selectedImage.PixelHeight}";
@@ -3260,7 +3275,7 @@ public partial class SelectionOverlay : Window
 
     private BitmapSource CreateOutputImage(bool includeConfiguredShadow)
     {
-        var selectedImage = CreateSelectedImage();
+        var selectedImage = GetCurrentBaseImage();
         var applyShadow = includeConfiguredShadow && _hasShadow;
         if (!_isRounded && !applyShadow && _rectangleAnnotations.Count == 0)
         {
@@ -3314,6 +3329,16 @@ public partial class SelectionOverlay : Window
         rendered.Render(surface);
         rendered.Freeze();
         return rendered;
+    }
+
+    private BitmapSource GetCurrentBaseImage()
+    {
+        if (_translatedImage is not null && _translatedSelectionBounds == _selectionBounds)
+        {
+            return _translatedImage;
+        }
+
+        return CreateSelectedImage();
     }
 
     private Canvas CreateOutputAnnotationCanvas(BitmapSource selectedImage)
@@ -3687,6 +3712,8 @@ public partial class SelectionOverlay : Window
     private void ResetSelection()
     {
         EndPointerInteraction();
+        ClearTranslationPreview(cancelPendingRequest: true);
+        TranslateButton.IsEnabled = false;
         _selectedImage = null;
         _selectionBounds = Rect.Empty;
         _hasConfirmedSelection = false;
@@ -5263,6 +5290,10 @@ public partial class SelectionOverlay : Window
     {
         SelectionFrame.CornerRadius = _isRounded ? new CornerRadius(14) : new CornerRadius(0);
         CornerButton.Content = _isRounded ? "圆角" : "直角";
+        if (TranslationPreview.Visibility == Visibility.Visible)
+        {
+            PositionTranslationPreview();
+        }
     }
 
     private void ShadowButton_Click(object sender, RoutedEventArgs e)
@@ -5270,6 +5301,152 @@ public partial class SelectionOverlay : Window
         _hasShadow = !_hasShadow;
         SelectionShadow.Opacity = _hasShadow ? 0.75 : 0;
         ShadowButton.Content = _hasShadow ? "阴影：开" : "阴影：关";
+    }
+
+    private async void TranslateButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_hasConfirmedSelection || _selectionBounds.IsEmpty || _isProcessing)
+        {
+            return;
+        }
+
+        if (_isTextEditing)
+        {
+            FinishTextEditing();
+        }
+
+        if (_isArrowPolylineCreating)
+        {
+            FinishArrowPolylineCreation(includePreview: true);
+        }
+
+        _translationCancellation?.Cancel();
+        _translationCancellation?.Dispose();
+        var cancellation = new CancellationTokenSource();
+        _translationCancellation = cancellation;
+        var selectionAtRequest = _selectionBounds;
+        var image = CreateSelectedImage();
+        ClearTranslationPreview(cancelPendingRequest: false);
+        TranslateButton.Content = "翻译中…";
+        TranslateButton.ToolTip = "正在上传选区并翻译为简体中文";
+        SetProcessing(true);
+
+        try
+        {
+            var result = await _imageTranslationService.TranslateAsync(
+                image,
+                "zh",
+                cancellation.Token);
+            if (cancellation.IsCancellationRequested
+                || _translationCancellation != cancellation
+                || selectionAtRequest != _selectionBounds)
+            {
+                return;
+            }
+
+            if (result.PastedImage is null)
+            {
+                TranslateButton.Content = "翻译";
+                TranslateButton.ToolTip = "将当前选区翻译为简体中文";
+                MessageBox.Show(
+                    string.IsNullOrWhiteSpace(result.TranslatedText)
+                        ? "百度图片翻译未返回可展示的译文。"
+                        : result.TranslatedText,
+                    "截图翻译结果",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            _translatedImage = result.PastedImage;
+            _translatedSelectionBounds = selectionAtRequest;
+            TranslationPreview.Source = result.PastedImage;
+            PositionTranslationPreview();
+            TranslationPreview.Visibility = Visibility.Visible;
+            TranslateButton.Content = "已翻译";
+            TranslateButton.ToolTip = string.IsNullOrWhiteSpace(result.TranslatedText)
+                ? "已生成译文贴合图；再次点击可重新翻译"
+                : $"{result.TranslatedText}\n\n再次点击可重新翻译";
+            DiagnosticLog.Write(
+                $"截图翻译成功，源语言：{result.SourceLanguage}，目标语言：{result.TargetLanguage}，原文长度：{result.SourceText.Length}，译文长度：{result.TranslatedText.Length}。");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (BaiduImageTranslationException error)
+        {
+            TranslateButton.Content = "翻译";
+            TranslateButton.ToolTip = "将当前选区翻译为简体中文";
+            DiagnosticLog.Write($"截图翻译失败，错误码：{error.ErrorCode}。");
+            if (error.ErrorCode is "52003" or "54001")
+            {
+                _imageTranslationService.ClearCredentials();
+            }
+            MessageBox.Show(error.Message, "截图翻译", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        catch (HttpRequestException error)
+        {
+            TranslateButton.Content = "翻译";
+            TranslateButton.ToolTip = "将当前选区翻译为简体中文";
+            DiagnosticLog.Write($"截图翻译网络请求失败：{error.GetType().Name}。");
+            MessageBox.Show(
+                "无法连接百度图片翻译服务，请检查网络后重试。",
+                "截图翻译",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+        catch (Exception error)
+        {
+            TranslateButton.Content = "翻译";
+            TranslateButton.ToolTip = "将当前选区翻译为简体中文";
+            DiagnosticLog.Write($"截图翻译异常：{error.GetType().Name}。");
+            MessageBox.Show(
+                "截图翻译失败，请稍后重试。",
+                "截图翻译",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+        finally
+        {
+            if (_translationCancellation == cancellation)
+            {
+                _translationCancellation = null;
+            }
+
+            cancellation.Dispose();
+            if (!IsClosedOrClosing())
+            {
+                SetProcessing(false);
+            }
+        }
+    }
+
+    private void PositionTranslationPreview()
+    {
+        Canvas.SetLeft(TranslationPreview, _selectionBounds.Left);
+        Canvas.SetTop(TranslationPreview, _selectionBounds.Top);
+        TranslationPreview.Width = _selectionBounds.Width;
+        TranslationPreview.Height = _selectionBounds.Height;
+        var radius = _isRounded ? 14 : 0;
+        TranslationPreview.Clip = new RectangleGeometry(
+            new Rect(0, 0, _selectionBounds.Width, _selectionBounds.Height),
+            radius,
+            radius);
+    }
+
+    private void ClearTranslationPreview(bool cancelPendingRequest)
+    {
+        if (cancelPendingRequest)
+        {
+            _translationCancellation?.Cancel();
+        }
+
+        _translatedImage = null;
+        _translatedSelectionBounds = Rect.Empty;
+        TranslationPreview.Source = null;
+        TranslationPreview.Visibility = Visibility.Collapsed;
+        TranslateButton.Content = "翻译";
+        TranslateButton.ToolTip = "将当前选区翻译为简体中文";
     }
 
     private async void QrCopyButton_Click(object sender, RoutedEventArgs e)
@@ -5438,6 +5615,9 @@ public partial class SelectionOverlay : Window
     private void SetProcessing(bool isProcessing)
     {
         _isProcessing = isProcessing;
+        TranslateButton.IsEnabled = !isProcessing
+            && _hasConfirmedSelection
+            && _imageTranslationService.HasCredentials;
         PinButton.IsEnabled = !isProcessing;
         CopyButton.IsEnabled = !isProcessing;
         DownloadButton.IsEnabled = !isProcessing;
