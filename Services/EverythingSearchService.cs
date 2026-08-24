@@ -12,8 +12,20 @@ public sealed class EverythingSearchService
     private const uint RequestSize = 0x00000010;
     private const uint RequestDateModified = 0x00000040;
     private const int MaxPathLength = 32768;
+    private static readonly TimeSpan DatabaseReadyTimeout = TimeSpan.FromSeconds(5);
 
     private readonly SemaphoreSlim _queryLock = new(1, 1);
+    private readonly EverythingRuntimeService _runtimeService;
+
+    public EverythingSearchService()
+        : this(EverythingRuntimeService.Shared)
+    {
+    }
+
+    internal EverythingSearchService(EverythingRuntimeService runtimeService)
+    {
+        _runtimeService = runtimeService;
+    }
 
     public async Task<IReadOnlyList<EverythingSearchResult>> SearchAsync(
         string query,
@@ -26,9 +38,12 @@ public sealed class EverythingSearchService
             return [];
         }
 
+        await _runtimeService.EnsureRunningAsync(cancellationToken);
+
         await _queryLock.WaitAsync(cancellationToken);
         try
         {
+            await WaitForDatabaseReadyAsync(cancellationToken);
             return await Task.Run(
                 () => SearchCore(normalizedQuery, Math.Clamp(maxResults, 1, 200)),
                 cancellationToken);
@@ -49,6 +64,24 @@ public sealed class EverythingSearchService
         {
             _queryLock.Release();
         }
+    }
+
+    private static async Task WaitForDatabaseReadyAsync(CancellationToken cancellationToken)
+    {
+        var deadline = DateTime.UtcNow + DatabaseReadyTimeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (NativeMethods.Everything_IsDBLoaded())
+            {
+                return;
+            }
+
+            await Task.Delay(100, cancellationToken);
+        }
+
+        throw new EverythingIndexingException(
+            "首次使用正在建立本机文件索引，请稍后重试。索引只保存在当前电脑，不会上传文件内容。");
     }
 
     private static IReadOnlyList<EverythingSearchResult> SearchCore(
@@ -77,7 +110,7 @@ public sealed class EverythingSearchService
                 var errorCode = NativeMethods.Everything_GetLastError();
                 throw new EverythingUnavailableException(
                     errorCode == 2
-                        ? "Everything 未运行或当前版本不支持 IPC，请启动 Everything 普通版后重试。"
+                        ? "即用内置文件搜索组件尚未就绪，请稍后重试；若问题持续，请重新安装即用。"
                         : $"Everything 查询失败，错误码：{errorCode}。",
                     errorCode);
             }
@@ -184,6 +217,10 @@ public sealed class EverythingSearchService
         internal static extern uint Everything_GetLastError();
 
         [DllImport(DllName)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool Everything_IsDBLoaded();
+
+        [DllImport(DllName)]
         internal static extern uint Everything_GetNumResults();
 
         [DllImport(DllName)]
@@ -206,6 +243,14 @@ public sealed class EverythingSearchService
 
         [DllImport(DllName)]
         internal static extern void Everything_Reset();
+    }
+}
+
+public sealed class EverythingIndexingException : Exception
+{
+    public EverythingIndexingException(string message)
+        : base(message)
+    {
     }
 }
 

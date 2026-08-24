@@ -1,5 +1,5 @@
 #define AppName "即用"
-#define AppVersion "1.0.1"
+#define AppVersion "1.0.2"
 #define AppExeName "Jiyong.Spike.exe"
 
 [Setup]
@@ -38,6 +38,9 @@ Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加快捷方式："; Flags: unchecked
 
+[Dirs]
+Name: "{commonappdata}\JiyongSpike\Everything"; Permissions: users-modify
+
 [Files]
 Source: "..\artifacts\publish\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -48,3 +51,110 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "启动{#AppName}"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{app}\Everything\Everything.exe"; Parameters: "-exit"; Flags: runhidden waituntilterminated; RunOnceId: "StopJiyongEverythingRuntime"; Check: ManagedEverythingRuntimeWasStarted
+Filename: "{app}\Everything\Everything.exe"; Parameters: "-uninstall-service"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveJiyongEverythingService"; Check: JiyongOwnsEverythingService
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{commonappdata}\JiyongSpike\Everything"
+
+[Code]
+const
+  JiyongRegistryKey = 'Software\JiyongSpike';
+  ManagedServiceValueName = 'ManagedEverythingService';
+
+function EverythingServiceExists: Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := Exec(
+    ExpandConstant('{sys}\sc.exe'),
+    'query "Everything"',
+    '',
+    SW_HIDE,
+    ewWaitUntilTerminated,
+    ResultCode) and (ResultCode = 0);
+end;
+
+function JiyongOwnsEverythingService: Boolean;
+var
+  OwnedValue: Cardinal;
+begin
+  Result := RegQueryDWordValue(
+    HKLM,
+    JiyongRegistryKey,
+    ManagedServiceValueName,
+    OwnedValue) and (OwnedValue = 1);
+end;
+
+function ManagedEverythingRuntimeWasStarted: Boolean;
+begin
+  Result := FileExists(
+    ExpandConstant('{commonappdata}\JiyongSpike\Everything\managed-runtime.marker'));
+end;
+
+procedure InstallManagedEverythingService;
+var
+  ResultCode: Integer;
+  EnginePath: String;
+begin
+  if EverythingServiceExists then
+  begin
+    Log('检测到现有 Everything 服务，将直接复用。');
+    if Exec(
+      ExpandConstant('{sys}\sc.exe'),
+      'start "Everything"',
+      '',
+      SW_HIDE,
+      ewWaitUntilTerminated,
+      ResultCode) then
+      Log(Format('已请求启动现有 Everything 服务，退出代码：%d。', [ResultCode]));
+    Exit;
+  end;
+
+  EnginePath := ExpandConstant('{app}\Everything\Everything.exe');
+  if not FileExists(EnginePath) then
+  begin
+    MsgBox('即用内置文件搜索组件缺失，请重新下载安装包。', mbError, MB_OK);
+    Exit;
+  end;
+
+  if Exec(
+    EnginePath,
+    '-install-service',
+    ExpandConstant('{app}\Everything'),
+    SW_HIDE,
+    ewWaitUntilTerminated,
+    ResultCode) and (ResultCode = 0) then
+  begin
+    RegWriteDWordValue(HKLM, JiyongRegistryKey, ManagedServiceValueName, 1);
+    Log('已安装由即用管理的 Everything 服务。');
+  end
+  else
+  begin
+    MsgBox(
+      '文件搜索服务安装失败。即用其他功能仍可使用，但 Everything 搜索可能不可用。' + #13#10 +
+      '请重新运行安装程序，或联系开发者处理。',
+      mbError,
+      MB_OK);
+    Log(Format('Everything 服务安装失败，退出代码：%d。', [ResultCode]));
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    InstallManagedEverythingService;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    RegDeleteValue(HKLM, JiyongRegistryKey, ManagedServiceValueName);
+    RegDeleteKeyIfEmpty(HKLM, JiyongRegistryKey);
+  end;
+end;

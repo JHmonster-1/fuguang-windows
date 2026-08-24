@@ -8,10 +8,10 @@
     <Nullable>enable</Nullable>
     <AssemblyName>Jiyong.Spike</AssemblyName>
     <RootNamespace>Jiyong.Spike</RootNamespace>
-    <Version>1.0.1</Version>
-    <AssemblyVersion>1.0.1.0</AssemblyVersion>
-    <FileVersion>1.0.1.0</FileVersion>
-    <InformationalVersion>1.0.1</InformationalVersion>
+    <Version>1.0.2</Version>
+    <AssemblyVersion>1.0.2.0</AssemblyVersion>
+    <FileVersion>1.0.2.0</FileVersion>
+    <InformationalVersion>1.0.2</InformationalVersion>
     <ApplicationIcon>Assets\Brand\jiyong-logo.ico</ApplicationIcon>
     <PlatformTarget>x64</PlatformTarget>
   </PropertyGroup>
@@ -37,6 +37,10 @@
           CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest"
           TargetPath="Everything64.dll" />
+    <None Include="ThirdParty\Everything\Everything.exe"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest"
+          TargetPath="Everything\Everything.exe" />
     <None Include="$(PkgZXingCpp)\runtimes\win-x64\native\ZXing.dll"
           Link="ZXingNative.dll"
           CopyToOutputDirectory="PreserveNewest"

@@ -31,6 +31,20 @@ public partial class App : System.Windows.Application
         MainWindow = mainWindow;
         mainWindow.Show();
         DiagnosticLog.Write("已调用主窗口 Show。");
+        _ = WarmUpEverythingRuntimeAsync();
+    }
+
+    private static async Task WarmUpEverythingRuntimeAsync()
+    {
+        try
+        {
+            await EverythingRuntimeService.Shared.EnsureRunningAsync();
+            DiagnosticLog.Write("Everything 文件搜索运行环境已就绪。");
+        }
+        catch (Exception error)
+        {
+            DiagnosticLog.Write($"Everything 文件搜索运行环境预热失败：{error}");
+        }
     }
 
     private static void RegisterNativeLibraryResolver()

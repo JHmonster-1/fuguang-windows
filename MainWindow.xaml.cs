@@ -1764,6 +1764,13 @@ public partial class MainWindow : Window
         {
             // 新输入会取消旧查询，旧结果无需更新界面。
         }
+        catch (EverythingIndexingException error)
+        {
+            _lastSearchResultCount = 0;
+            EverythingSearchResultsList.ItemsSource = null;
+            ShowSearchIndexingState(error.Message);
+            DiagnosticLog.Write($"Everything 正在建立索引：{error.Message}");
+        }
         catch (EverythingUnavailableException error)
         {
             _lastSearchResultCount = 0;
@@ -2034,6 +2041,16 @@ public partial class MainWindow : Window
         EverythingResultsStateGrid.Visibility = Visibility.Collapsed;
         EverythingEmptyStateGrid.Visibility = Visibility.Visible;
         EverythingEmptyTitleText.Text = "Everything 暂不可用";
+        EverythingEmptyMessageText.Text = message;
+        StatusText.Text = message;
+    }
+
+    private void ShowSearchIndexingState(string message)
+    {
+        EverythingInitialStateGrid.Visibility = Visibility.Collapsed;
+        EverythingResultsStateGrid.Visibility = Visibility.Collapsed;
+        EverythingEmptyStateGrid.Visibility = Visibility.Visible;
+        EverythingEmptyTitleText.Text = "正在建立文件索引";
         EverythingEmptyMessageText.Text = message;
         StatusText.Text = message;
     }

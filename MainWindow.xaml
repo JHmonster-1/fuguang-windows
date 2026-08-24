@@ -1142,7 +1142,7 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="VER. 1.0.1"
+                    <TextBlock Text="VER. 1.0.2"
                                Foreground="{StaticResource TextTertiaryBrush}"
                                FontSize="12"
                                VerticalAlignment="Center"/>
