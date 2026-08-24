@@ -112,6 +112,9 @@ public sealed class HotkeyService : IDisposable
             FunctionIds.OpenFolder => string.IsNullOrWhiteSpace(binding.DisplayName)
                 ? "文件夹"
                 : binding.DisplayName,
+            FunctionIds.OpenApplication => string.IsNullOrWhiteSpace(binding.DisplayName)
+                ? "应用"
+                : binding.DisplayName,
             _ => "区域截图"
         };
     }

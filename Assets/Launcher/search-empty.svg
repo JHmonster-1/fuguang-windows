@@ -1,0 +1,13 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="76" height="76" viewBox="0 0 76 76" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Icon">
+<path id="Vector" d="M32 58C46.3594 58 58 46.3594 58 32C58 17.6406 46.3594 6 32 6C17.6406 6 6 17.6406 6 32C6 46.3594 17.6406 58 32 58Z" fill="#8B7CF8" fill-opacity="0.07"/>
+<path id="Vector_2" d="M32 51.5C42.7696 51.5 51.5 42.7696 51.5 32C51.5 21.2304 42.7696 12.5 32 12.5C21.2304 12.5 12.5 21.2304 12.5 32C12.5 42.7696 21.2304 51.5 32 51.5Z" fill="#8B7CF8" fill-opacity="0.06"/>
+<path id="Vector_3" d="M32 51.5C42.7696 51.5 51.5 42.7696 51.5 32C51.5 21.2304 42.7696 12.5 32 12.5C21.2304 12.5 12.5 21.2304 12.5 32C12.5 42.7696 21.2304 51.5 32 51.5Z" stroke="#8B7CF8" stroke-opacity="0.38" stroke-width="2.5"/>
+<path id="Vector_4" d="M22 27H42" stroke="#8B7CF8" stroke-opacity="0.28" stroke-width="1.75" stroke-linecap="round"/>
+<path id="Vector_5" d="M22 32H40" stroke="#8B7CF8" stroke-opacity="0.2" stroke-width="1.75" stroke-linecap="round"/>
+<path id="Vector_6" d="M22 37H35" stroke="#8B7CF8" stroke-opacity="0.12" stroke-width="1.75" stroke-linecap="round"/>
+<path id="Vector_7" d="M47 47L62 62" stroke="#8B7CF8" stroke-opacity="0.38" stroke-width="3.5" stroke-linecap="round"/>
+<path id="Vector_8" d="M55 28.5C60.2467 28.5 64.5 24.2467 64.5 19C64.5 13.7533 60.2467 9.5 55 9.5C49.7533 9.5 45.5 13.7533 45.5 19C45.5 24.2467 49.7533 28.5 55 28.5Z" fill="#100E24" fill-opacity="0.95" stroke="#8B7CF8" stroke-opacity="0.22" stroke-width="1.5"/>
+<path id="Vector_9" d="M51 15L59 23M59 15L51 23" stroke="#C8B9FF" stroke-opacity="0.75" stroke-width="1.75" stroke-linecap="round"/>
+</g>
+</svg>

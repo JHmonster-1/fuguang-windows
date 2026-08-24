@@ -4,3 +4,6 @@ obj/
 .nuget/
 *.user
 *.suo
+artifacts/publish/
+artifacts/installer-test/
+artifacts/installer/*.exe

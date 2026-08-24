@@ -121,6 +121,284 @@
             </Setter>
         </Style>
 
+        <Style x:Key="PanelTabButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="29"/>
+            <Setter Property="Padding" Value="17,0"/>
+            <Setter Property="Foreground" Value="#70FFFFFF"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="TabBackground"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="15"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBackground" Property="Background" Value="#12FFFFFF"/>
+                                <Setter Property="Foreground" Value="#B3FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="Tag" Value="Active">
+                                <Setter TargetName="TabBackground" Property="Background" Value="{StaticResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SearchResultItemStyle" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Focusable" Value="True"/>
+            <EventSetter Event="MouseDoubleClick" Handler="SearchResultItem_MouseDoubleClick"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="ResultBackground"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="12"
+                                Padding="10,8">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ResultBackground" Property="Background" Value="#10FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ResultBackground" Property="Background" Value="#1F8B7CF8"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SearchClearButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="24"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Foreground" Value="#80FFFFFF"/>
+            <Setter Property="Background" Value="#12FFFFFF"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ClearBackground"
+                                Width="24"
+                                Height="24"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="12">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              Margin="0,-1,0,0"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ClearBackground" Property="Background" Value="#20FFFFFF"/>
+                                <Setter Property="Foreground" Value="#B8FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ClearBackground" Property="Background" Value="#2AFFFFFF"/>
+                                <Setter TargetName="ClearBackground" Property="Opacity" Value="0.78"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SearchScrollBarRepeatButtonStyle" TargetType="RepeatButton">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Border Background="Transparent"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SearchScrollThumbStyle" TargetType="Thumb">
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Background" Value="#38FFFFFF"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="ThumbVisual"
+                                Width="5"
+                                Margin="0,2"
+                                HorizontalAlignment="Center"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="3"/>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ThumbVisual" Property="Width" Value="7"/>
+                                <Setter TargetName="ThumbVisual" Property="Background" Value="#70FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="ThumbVisual" Property="Width" Value="7"/>
+                                <Setter TargetName="ThumbVisual" Property="Background" Value="#A08B7CF8"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SearchVerticalScrollBarStyle" TargetType="ScrollBar">
+            <Setter Property="Width" Value="10"/>
+            <Setter Property="Margin" Value="3,2,0,2"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Width="10" Background="Transparent">
+                            <Track x:Name="PART_Track"
+                                   IsDirectionReversed="True"
+                                   Orientation="Vertical">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Style="{StaticResource SearchScrollBarRepeatButtonStyle}"
+                                                  Command="ScrollBar.PageUpCommand"/>
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Style="{StaticResource SearchScrollThumbStyle}"/>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Style="{StaticResource SearchScrollBarRepeatButtonStyle}"
+                                                  Command="ScrollBar.PageDownCommand"/>
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="SearchResultTemplate">
+            <Grid Height="48">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="46"/>
+                    <ColumnDefinition Width="14"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="92"/>
+                </Grid.ColumnDefinitions>
+                <Border Width="46"
+                        Height="46"
+                        Background="#0FFFFFFF"
+                        BorderBrush="#12FFFFFF"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center">
+                    <Image Width="25"
+                           Height="25"
+                           Source="{Binding Icon}"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                </Border>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}"
+                               Foreground="#F0FFFFFF"
+                               FontSize="15"
+                               FontWeight="Medium"
+                               TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding PathDisplay}"
+                               Margin="0,3,0,0"
+                               Foreground="#58FFFFFF"
+                               FontFamily="Cascadia Mono, Consolas"
+                               FontSize="12"
+                               TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <StackPanel Grid.Column="3"
+                            VerticalAlignment="Center"
+                            HorizontalAlignment="Right">
+                    <TextBlock Text="{Binding SizeDisplay}"
+                               Foreground="#58FFFFFF"
+                               FontSize="12"
+                               HorizontalAlignment="Right"/>
+                    <TextBlock Text="{Binding ModifiedTimeDisplay}"
+                               Margin="0,3,0,0"
+                               Foreground="#58FFFFFF"
+                               FontSize="12"
+                               HorizontalAlignment="Right"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="CommonSearchResultTemplate">
+            <Grid Height="48">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="46"/>
+                    <ColumnDefinition Width="14"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Border Width="46"
+                        Height="46"
+                        Background="#0FFFFFFF"
+                        BorderBrush="#12FFFFFF"
+                        BorderThickness="1"
+                        CornerRadius="12">
+                    <Image Width="25"
+                           Height="25"
+                           Source="{Binding Icon}"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                </Border>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}"
+                               Foreground="#F0FFFFFF"
+                               FontSize="15"
+                               FontWeight="Medium"
+                               TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding PathDisplay}"
+                               Margin="0,3,0,0"
+                               Foreground="#58FFFFFF"
+                               FontFamily="Cascadia Mono, Consolas"
+                               FontSize="12"
+                               TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <Border Grid.Column="3"
+                        Padding="8,3"
+                        Background="#268B7CF8"
+                        CornerRadius="7"
+                        VerticalAlignment="Center">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Visible"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShortcutDisplay}" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding ShortcutDisplay}" Value="{x:Null}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="{Binding ShortcutDisplay}"
+                               Foreground="#FF9C8FFF"
+                               FontSize="11"
+                               FontWeight="SemiBold"/>
+                </Border>
+            </Grid>
+        </DataTemplate>
+
         <Style x:Key="EmptyKeyStyle" TargetType="Button">
             <Setter Property="Width" Value="65"/>
             <Setter Property="Height" Value="65"/>
@@ -502,10 +780,33 @@
                            VerticalAlignment="Bottom"/>
             </Grid>
         </DataTemplate>
+        <DataTemplate x:Key="ApplicationKeyContentTemplate">
+            <Grid Width="65" Height="65">
+                <Image Width="38"
+                       Height="38"
+                       Source="{Binding}"
+                       Stretch="Uniform"
+                       RenderOptions.BitmapScalingMode="HighQuality"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"/>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="ApplicationPopupKeyContentTemplate">
+            <Grid Width="52" Height="52">
+                <Image Width="34"
+                       Height="34"
+                       Source="{Binding}"
+                       Stretch="Uniform"
+                       RenderOptions.BitmapScalingMode="HighQuality"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"/>
+            </Grid>
+        </DataTemplate>
     </Window.Resources>
 
     <Grid x:Name="RootGrid" Focusable="True">
-        <Border Width="986"
+        <Border x:Name="PanelChrome"
+                Width="986"
                 Height="470"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
@@ -530,74 +831,72 @@
 
                 <Grid Grid.Row="0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <svgc:SvgViewbox Width="31"
-                                      Height="31"
-                                      Source="/Assets/Brand/jiyong-logo-dark-figma.svg"
-                                      HorizontalAlignment="Center"
-                                      VerticalAlignment="Center"
-                                      ToolTip="即用"/>
-
-                    <StackPanel Grid.Column="1"
+                    <StackPanel Grid.Column="0"
                                 Orientation="Horizontal"
-                                Margin="11,0,0,0"
+                                HorizontalAlignment="Left"
                                 VerticalAlignment="Center">
-                        <TextBlock Text="即用"
-                                   Foreground="{StaticResource TextPrimaryBrush}"
-                                   FontSize="17"
-                                   FontWeight="SemiBold"
-                                   VerticalAlignment="Center"/>
-                        <TextBlock x:Name="BindingCountText"
-                                   Text="· 3 个绑定"
-                                   Margin="8,1,0,0"
-                                   Foreground="{StaticResource TextTertiaryBrush}"
-                                   FontSize="13"
-                                   VerticalAlignment="Center"/>
+                        <svgc:SvgViewbox Width="31"
+                                          Height="31"
+                                          Source="/Assets/Brand/jiyong-logo-dark-figma.svg"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          ToolTip="即用"/>
+                        <StackPanel Orientation="Horizontal"
+                                    Margin="11,0,0,0"
+                                    VerticalAlignment="Center">
+                            <TextBlock Text="即用"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       FontSize="17"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock x:Name="BindingCountText"
+                                       Text="· 3 个绑定"
+                                       Margin="8,1,0,0"
+                                       Foreground="{StaticResource TextTertiaryBrush}"
+                                       FontSize="13"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
                     </StackPanel>
 
-                    <StackPanel Grid.Column="3"
-                                Orientation="Horizontal"
-                                VerticalAlignment="Center">
-                        <TextBlock Text="修饰键"
-                                   Margin="0,0,2,0"
-                                   Foreground="{StaticResource TextTertiaryBrush}"
-                                   FontSize="13"
-                                   VerticalAlignment="Center"/>
-                        <Button x:Name="CtrlModifierButton"
-                                Style="{StaticResource ModifierPillStyle}"
-                                Content="Ctrl"
-                                CommandParameter="Ctrl"
-                                ToolTip="使用 Ctrl + 对应键位"
-                                Click="ModifierButton_Click"/>
-                        <Button x:Name="CtrlShiftModifierButton"
-                                Style="{StaticResource ModifierPillStyle}"
-                                Content="Ctrl + Shift"
-                                CommandParameter="Ctrl+Shift"
-                                ToolTip="使用 Ctrl + Shift + 对应键位"
-                                Click="ModifierButton_Click"/>
-                    </StackPanel>
+                    <Border Grid.Column="1"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Background="#12FFFFFF"
+                            CornerRadius="15">
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="QuickPanelTabButton"
+                                    Style="{StaticResource PanelTabButtonStyle}"
+                                    Content="快捷面板"
+                                    Tag="Active"
+                                    Click="QuickPanelTabButton_Click"/>
+                            <Button x:Name="EverythingTabButton"
+                                    Style="{StaticResource PanelTabButtonStyle}"
+                                    Content="Everything"
+                                    Click="EverythingTabButton_Click"/>
+                        </StackPanel>
+                    </Border>
 
-                    <Button Grid.Column="4"
-                            Margin="16,0,0,0"
-                            Style="{StaticResource ChromeButtonStyle}"
-                            ToolTip="搜索绑定"
-                            Click="SearchButton_Click">
-                        <svgc:SvgViewbox Source="/Assets/Launcher/search.raw"/>
-                    </Button>
-                    <Button Grid.Column="5"
-                            Margin="6,0,0,0"
-                            Style="{StaticResource ChromeButtonStyle}"
-                            ToolTip="查看快捷键设置"
-                            Click="SettingsButton_Click">
-                        <svgc:SvgViewbox Source="/Assets/Launcher/settings.raw"/>
-                    </Button>
+                    <StackPanel Grid.Column="2"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center">
+                        <Button Style="{StaticResource ChromeButtonStyle}"
+                                ToolTip="搜索绑定"
+                                Click="SearchButton_Click">
+                            <svgc:SvgViewbox Source="/Assets/Launcher/search.raw"/>
+                        </Button>
+                        <Button Margin="6,0,0,0"
+                                Style="{StaticResource ChromeButtonStyle}"
+                                ToolTip="打开设置"
+                                Click="SettingsButton_Click">
+                            <svgc:SvgViewbox Source="/Assets/Launcher/settings.raw"/>
+                        </Button>
+                    </StackPanel>
                 </Grid>
 
                 <Border Grid.Row="2" Background="#14FFFFFF"/>
@@ -664,6 +963,177 @@
                     </StackPanel>
                 </Grid>
 
+                <Grid x:Name="EverythingSearchGrid"
+                      Grid.Row="4"
+                      PreviewMouseLeftButtonDown="EverythingSearchGrid_PreviewMouseLeftButtonDown"
+                      Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="53"/>
+                        <RowDefinition Height="14"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0"
+                            Height="53"
+                            Background="#0FFFFFFF"
+                            BorderBrush="#1CFEFEFF"
+                            BorderThickness="1"
+                            CornerRadius="14">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="46"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="42"/>
+                            </Grid.ColumnDefinitions>
+                            <svgc:SvgViewbox Width="17"
+                                              Height="17"
+                                              Source="/Assets/Launcher/search.raw"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                            <TextBox x:Name="EverythingSearchTextBox"
+                                     Grid.Column="1"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     Foreground="#E8FFFFFF"
+                                     CaretBrush="#FF8B7CF8"
+                                     FontSize="15"
+                                     VerticalContentAlignment="Center"
+                                     TextChanged="EverythingSearchTextBox_TextChanged"
+                                     PreviewKeyDown="EverythingSearchTextBox_PreviewKeyDown"
+                                     TextOptions.TextFormattingMode="Display"/>
+                            <TextBlock x:Name="EverythingSearchPlaceholder"
+                                       Grid.Column="1"
+                                       Text="基于名称快速定位文件和文件夹"
+                                       Foreground="#78FFFFFF"
+                                       FontSize="15"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False"/>
+                            <Button x:Name="ClearEverythingSearchButton"
+                                    Grid.Column="2"
+                                    Style="{StaticResource SearchClearButtonStyle}"
+                                    Content="×"
+                                    Visibility="Collapsed"
+                                    Click="ClearEverythingSearchButton_Click"/>
+                        </Grid>
+                    </Border>
+
+                    <Grid Grid.Row="2">
+                        <Grid x:Name="EverythingInitialStateGrid">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="24"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="常用文件或应用"
+                                       Margin="10,0,0,0"
+                                       Foreground="#58FFFFFF"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"/>
+                            <ListBox x:Name="CommonSearchResultsList"
+                                     Grid.Row="1"
+                                     Margin="0,3,0,0"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     ItemContainerStyle="{StaticResource SearchResultItemStyle}"
+                                     ItemTemplate="{StaticResource CommonSearchResultTemplate}">
+                                <ListBox.Resources>
+                                    <Style TargetType="ScrollBar" BasedOn="{StaticResource SearchVerticalScrollBarStyle}"/>
+                                </ListBox.Resources>
+                            </ListBox>
+                            <TextBlock x:Name="CommonSearchEmptyHint"
+                                       Grid.Row="1"
+                                       Text="使用搜索打开文件后，常用内容会逐渐出现在这里"
+                                       Margin="10,17,0,0"
+                                       Foreground="#42FFFFFF"
+                                       FontSize="13"
+                                       VerticalAlignment="Top"/>
+                        </Grid>
+
+                        <Grid x:Name="EverythingResultsStateGrid" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="24"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Grid Margin="10,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="92"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="文件与文件夹"
+                                           Foreground="#58FFFFFF"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"/>
+                                <StackPanel Grid.Column="1"
+                                            Orientation="Horizontal"
+                                            HorizontalAlignment="Right">
+                                    <TextBlock Text="大小"
+                                               Foreground="#58FFFFFF"
+                                               FontSize="11"/>
+                                    <TextBlock Text="修改时间"
+                                               Margin="28,0,0,0"
+                                               Foreground="#58FFFFFF"
+                                               FontSize="11"/>
+                                </StackPanel>
+                            </Grid>
+                            <ListBox x:Name="EverythingSearchResultsList"
+                                     Grid.Row="1"
+                                     Margin="0,3,0,0"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ItemContainerStyle="{StaticResource SearchResultItemStyle}"
+                                     ItemTemplate="{StaticResource SearchResultTemplate}">
+                                <ListBox.Resources>
+                                    <Style TargetType="ScrollBar" BasedOn="{StaticResource SearchVerticalScrollBarStyle}"/>
+                                </ListBox.Resources>
+                            </ListBox>
+                        </Grid>
+
+                        <Grid x:Name="EverythingEmptyStateGrid" Visibility="Collapsed">
+                            <StackPanel HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Margin="0,-18,0,0">
+                                <svgc:SvgViewbox Width="92"
+                                                  Height="92"
+                                                  Source="/Assets/Launcher/search-empty.svg"
+                                                  HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="EverythingEmptyTitleText"
+                                           Text="未找到相关结果"
+                                           Margin="0,13,0,0"
+                                           Foreground="#E8FFFFFF"
+                                           FontSize="17"
+                                           FontWeight="SemiBold"
+                                           HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="EverythingEmptyMessageText"
+                                           Text="没有找到匹配的文件或文件夹"
+                                           Margin="0,7,0,0"
+                                           Foreground="#58FFFFFF"
+                                           FontSize="13"
+                                           HorizontalAlignment="Center"/>
+                                <StackPanel Margin="0,18,0,0"
+                                            Orientation="Horizontal"
+                                            HorizontalAlignment="Center">
+                                    <Border Padding="13,6" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="14">
+                                        <TextBlock Text="检查拼写是否正确" Foreground="#58FFFFFF" FontSize="12"/>
+                                    </Border>
+                                    <Border Margin="8,0,0,0" Padding="13,6" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="14">
+                                        <TextBlock Text="尝试更短的关键词" Foreground="#58FFFFFF" FontSize="12"/>
+                                    </Border>
+                                    <Button Margin="8,0,0,0"
+                                            Padding="13,6"
+                                            Content="切换到快捷面板"
+                                            Foreground="#70FFFFFF"
+                                            Background="Transparent"
+                                            BorderBrush="#18FFFFFF"
+                                            BorderThickness="1"
+                                            FontSize="12"
+                                            Click="QuickPanelTabButton_Click"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </Grid>
+
                 <Border Grid.Row="6" Background="#14FFFFFF"/>
 
                 <Grid Grid.Row="8">
@@ -672,7 +1142,7 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="VER. 0.0.9"
+                    <TextBlock Text="VER. 1.0.0"
                                Foreground="{StaticResource TextTertiaryBrush}"
                                FontSize="12"
                                VerticalAlignment="Center"/>
@@ -711,6 +1181,25 @@
                                       Opacity="0.6"/>
                 </Border.Effect>
                 <StackPanel>
+                    <Button x:Name="UnboundApplicationButton"
+                            Style="{StaticResource PopupRowButtonStyle}"
+                            AutomationProperties.Name="应用"
+                            ToolTip="绑定应用"
+                            Click="UnboundApplicationButton_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="▦"
+                                       Width="16"
+                                       Foreground="#8CFFFFFF"
+                                       FontSize="17"
+                                       TextAlignment="Center"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock Text="应用"
+                                       Margin="11,0,0,0"
+                                       FontSize="13"
+                                       FontWeight="Medium"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button Style="{StaticResource PopupRowButtonStyle}"
                             ToolTip="绑定文件夹"
                             Click="UnboundFolderButton_Click">

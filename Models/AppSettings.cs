@@ -4,10 +4,18 @@ namespace Jiyong.Spike.Models;
 
 public sealed class AppSettings
 {
-    public int SchemaVersion { get; set; } = 1;
+    public int SchemaVersion { get; set; } = 3;
     public ShortcutSettings Shortcuts { get; set; } = new();
     public FunctionBindingSettings FunctionBindings { get; set; } = new();
+    public GeneralSettings General { get; set; } = new();
     public ScreenshotSettings Screenshot { get; set; } = new();
+    public SearchUsageSettings SearchUsage { get; set; } = new();
+}
+
+public sealed class GeneralSettings
+{
+    public bool StartWithWindows { get; set; }
+    public bool HideWindowAfterStartup { get; set; }
 }
 
 public sealed class FunctionBindingSettings
@@ -47,6 +55,7 @@ public static class FunctionIds
     public const string PinClipboard = "PinClipboard";
     public const string ShowDesktop = "ShowDesktop";
     public const string OpenFolder = "OpenFolder";
+    public const string OpenApplication = "OpenApplication";
 }
 
 public static class BindingColorThemes
@@ -62,6 +71,8 @@ public static class BindingColorThemes
 public sealed class ScreenshotSettings
 {
     public bool IsRounded { get; set; }
+    public bool AutomaticallyRecognizeQrCode { get; set; } = true;
+    public bool AutomaticallyDetectPageElements { get; set; } = true;
 }
 
 public sealed class ShortcutSettings

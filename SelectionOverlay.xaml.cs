@@ -44,6 +44,8 @@ public partial class SelectionOverlay : Window
 
     private readonly ScreenCaptureResult _capture;
     private readonly BitmapSource _captureBgra32;
+    private readonly bool _enableQrDetection;
+    private readonly bool _enableAutoElementDetection;
     private readonly List<Ellipse> _selectionHandles = [];
     private readonly List<Ellipse> _rectangleAnnotationHandles = [];
     private readonly List<RectangleAnnotationState> _rectangleAnnotations = [];
@@ -121,7 +123,9 @@ public partial class SelectionOverlay : Window
     public SelectionOverlay(
         ScreenCaptureResult capture,
         bool initialRounded = false,
-        bool diagnosticsMode = false)
+        bool diagnosticsMode = false,
+        bool enableQrDetection = true,
+        bool enableAutoElementDetection = true)
     {
         InitializeComponent();
         AddHandler(
@@ -136,6 +140,8 @@ public partial class SelectionOverlay : Window
         }
 
         _capture = capture;
+        _enableQrDetection = enableQrDetection;
+        _enableAutoElementDetection = enableAutoElementDetection;
         _captureBgra32 = capture.Image.Format == PixelFormats.Bgra32
             ? capture.Image
             : new FormatConvertedBitmap(capture.Image, PixelFormats.Bgra32, null, 0);
@@ -201,7 +207,16 @@ public partial class SelectionOverlay : Window
         PositionInstruction();
         _lastPointerPosition = ClampPoint(Mouse.GetPosition(CaptureSurface));
         _overlayHandle = new WindowInteropHelper(this).Handle;
-        UpdateAutomaticSelection(_lastPointerPosition, forceRefresh: true);
+        InstructionText.Text = GetFreeSelectionInstruction();
+        if (_enableAutoElementDetection)
+        {
+            UpdateAutomaticSelection(_lastPointerPosition, forceRefresh: true);
+        }
+        else
+        {
+            SelectionSizeText.Text = "等待框选";
+            UpdateDimmer();
+        }
         UpdateMagnifier(_lastPointerPosition);
         Activate();
         Focus();
@@ -394,7 +409,10 @@ public partial class SelectionOverlay : Window
 
             if (!_hasConfirmedSelection && _fixedPixelSize is null)
             {
-                UpdateAutomaticSelection(point);
+                if (_enableAutoElementDetection)
+                {
+                    UpdateAutomaticSelection(point);
+                }
                 Cursor = Cursors.Cross;
                 return;
             }
@@ -2613,7 +2631,8 @@ public partial class SelectionOverlay : Window
 
     private void UpdateAutomaticSelection(System.Windows.Point point, bool forceRefresh = false)
     {
-        if (_hasConfirmedSelection
+        if (!_enableAutoElementDetection
+            || _hasConfirmedSelection
             || _fixedPixelSize is not null
             || _isProcessing
             || ActualWidth <= 0
@@ -2671,6 +2690,11 @@ public partial class SelectionOverlay : Window
 
     private void CycleAutomaticSelection(int direction)
     {
+        if (!_enableAutoElementDetection)
+        {
+            return;
+        }
+
         if (_autoSelectionCandidates.Count == 0)
         {
             UpdateAutomaticSelection(_lastPointerPosition, forceRefresh: true);
@@ -2693,7 +2717,8 @@ public partial class SelectionOverlay : Window
 
     private void ApplyAutomaticSelectionPreview()
     {
-        if (_hasConfirmedSelection
+        if (!_enableAutoElementDetection
+            || _hasConfirmedSelection
             || _fixedPixelSize is not null
             || ActualWidth <= 0
             || ActualHeight <= 0)
@@ -2840,7 +2865,17 @@ public partial class SelectionOverlay : Window
         MagnifierPanel.Visibility = Visibility.Collapsed;
         UpdateDimmer();
         SelectionSizeText.Text = $"{_selectedImage.PixelWidth} × {_selectedImage.PixelHeight}";
-        StartQrCodeDetection(_selectedImage);
+        if (_enableQrDetection)
+        {
+            StartQrCodeDetection(_selectedImage);
+        }
+        else
+        {
+            _qrDetectionCancellation?.Cancel();
+            _qrCodeContent = null;
+            QrResultPanel.Visibility = Visibility.Collapsed;
+            QrResultText.Text = string.Empty;
+        }
         InstructionPanel.Visibility = Visibility.Collapsed;
         SelectionHandles.Visibility = Visibility.Visible;
         PositionSelectionHandles();
@@ -3685,8 +3720,11 @@ public partial class SelectionOverlay : Window
         PositionInstruction();
         if (_fixedPixelSize is null)
         {
-            InstructionText.Text = "移动鼠标自动选区 · Ctrl+滚轮切换 · Tab 全屏 · 单击确认";
-            UpdateAutomaticSelection(_lastPointerPosition, forceRefresh: true);
+            InstructionText.Text = GetFreeSelectionInstruction();
+            if (_enableAutoElementDetection)
+            {
+                UpdateAutomaticSelection(_lastPointerPosition, forceRefresh: true);
+            }
         }
         UpdateMagnifier(_lastPointerPosition);
         Cursor = Cursors.Cross;
@@ -3698,6 +3736,13 @@ public partial class SelectionOverlay : Window
         TopToolbar.UpdateLayout();
         Canvas.SetLeft(InstructionPanel, Math.Round(Math.Max(12, (ActualWidth - InstructionPanel.ActualWidth) / 2)));
         Canvas.SetTop(InstructionPanel, Math.Round(Math.Max(76, Canvas.GetTop(TopToolbar) + TopToolbar.ActualHeight + 12)));
+    }
+
+    private string GetFreeSelectionInstruction()
+    {
+        return _enableAutoElementDetection
+            ? "移动鼠标自动选区 · Ctrl+滚轮切换 · Tab 全屏 · 单击确认"
+            : "按住鼠标拖动框选区域 · Esc 或右键取消";
     }
 
     private void InitializeSelectionHandles()
@@ -3799,7 +3844,7 @@ public partial class SelectionOverlay : Window
     {
         _fixedPixelSize = null;
         SizeModeText.Text = "自由尺寸";
-        InstructionText.Text = "移动鼠标自动选区 · Ctrl+滚轮切换 · Tab 全屏 · 单击确认";
+        InstructionText.Text = GetFreeSelectionInstruction();
         SizePopup.IsOpen = false;
         ResetSelection();
         RefocusOverlay();
@@ -4534,7 +4579,8 @@ public partial class SelectionOverlay : Window
 
     private void Window_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (!_hasConfirmedSelection
+        if (_enableAutoElementDetection
+            && !_hasConfirmedSelection
             && _fixedPixelSize is null
             && !_isProcessing
             && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
@@ -5435,7 +5481,10 @@ public partial class SelectionOverlay : Window
             return;
         }
 
-        if (!_hasConfirmedSelection && _fixedPixelSize is null && e.Key == Key.Tab)
+        if (_enableAutoElementDetection
+            && !_hasConfirmedSelection
+            && _fixedPixelSize is null
+            && e.Key == Key.Tab)
         {
             _isAutoSelectionFullscreen = !_isAutoSelectionFullscreen;
             ApplyAutomaticSelectionPreview();

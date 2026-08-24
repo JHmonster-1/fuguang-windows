@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -28,11 +29,13 @@ public partial class MainWindow : Window
     ];
 
     private readonly SettingsService _settingsService = new();
+    private readonly EverythingSearchService _everythingSearchService = new();
     private readonly AppSettings _settings;
     private readonly bool _diagnosticsMode;
     private readonly DispatcherTimer _outsideClickMonitor;
     private HotkeyService? _hotkeyService;
     private Forms.NotifyIcon? _trayIcon;
+    private SettingsWindow? _settingsWindow;
     private bool _allowClose;
     private bool _isSelectingScreenshot;
     private bool _isBindingPopupOpen;
@@ -42,6 +45,9 @@ public partial class MainWindow : Window
     private string _selectedColorTheme = BindingColorThemes.Violet;
     private bool _folderPickerOpenedForCurrentPopup;
     private DateTime _suppressAutoHideUntilUtc;
+    private CancellationTokenSource? _searchCancellation;
+    private bool _isEverythingMode;
+    private int? _lastSearchResultCount;
 
     public MainWindow(bool diagnosticsMode = false)
     {
@@ -61,6 +67,19 @@ public partial class MainWindow : Window
         }
         DiagnosticLog.Write($"主窗口构造，诊断模式：{_diagnosticsMode}");
         _settings = _settingsService.Load();
+        var settingsMigrated = _settings.SchemaVersion < 3;
+        _settings.SchemaVersion = 3;
+        _settings.General ??= new GeneralSettings();
+        _settings.Screenshot ??= new ScreenshotSettings();
+        if (settingsMigrated)
+        {
+            _settingsService.Save(_settings);
+            DiagnosticLog.Write("本地配置已迁移至 SchemaVersion 3。");
+        }
+        if (_settings.General.HideWindowAfterStartup && !_diagnosticsMode)
+        {
+            Opacity = 0;
+        }
         ApplyLauncherBindings();
         ApplySettingsToForm();
 
@@ -82,13 +101,22 @@ public partial class MainWindow : Window
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         DiagnosticLog.Write("主窗口 Loaded。");
+        if (_settings.General.HideWindowAfterStartup && !_diagnosticsMode)
+        {
+            Hide();
+            Opacity = 1;
+            DiagnosticLog.Write("已根据设置在启动后隐藏主窗口，等待快捷键唤醒。");
+            return;
+        }
+
         ShowPanel();
     }
 
     private void MainWindow_Deactivated(object? sender, EventArgs e)
     {
         DiagnosticLog.Write($"主窗口 Deactivated，诊断模式：{_diagnosticsMode}，截图中：{_isSelectingScreenshot}。");
-        if (_isSelectingScreenshot
+        if (_diagnosticsMode
+            || _isSelectingScreenshot
             || DateTime.UtcNow < _suppressAutoHideUntilUtc)
         {
             return;
@@ -115,7 +143,8 @@ public partial class MainWindow : Window
 
     private void OutsideClickMonitor_Tick(object? sender, EventArgs e)
     {
-        if (!IsVisible
+        if (_diagnosticsMode
+            || !IsVisible
             || _isSelectingScreenshot
             || DateTime.UtcNow < _suppressAutoHideUntilUtc)
         {
@@ -304,7 +333,9 @@ public partial class MainWindow : Window
         Focus();
         _outsideClickMonitor.Start();
         var bindings = GetFunctionBindings();
-        var panelKeyErrors = _hotkeyService?.RegisterPanelKeys(bindings) ?? [];
+        var panelKeyErrors = _isEverythingMode
+            ? []
+            : _hotkeyService?.RegisterPanelKeys(bindings) ?? [];
         if (panelKeyErrors.Count > 0)
         {
             StatusText.Text = "面板单键注册失败：" + string.Join("；", panelKeyErrors);
@@ -316,7 +347,17 @@ public partial class MainWindow : Window
                 $"面板单键 {string.Join(" / ", bindings.Select(binding => binding.Key))} 注册成功。");
         }
         Dispatcher.BeginInvoke(
-            () => Keyboard.Focus(RootGrid),
+            () =>
+            {
+                if (_isEverythingMode)
+                {
+                    EverythingSearchTextBox.Focus();
+                }
+                else
+                {
+                    Keyboard.Focus(RootGrid);
+                }
+            },
             DispatcherPriority.Input);
     }
 
@@ -338,7 +379,9 @@ public partial class MainWindow : Window
             var overlay = new SelectionOverlay(
                 desktop,
                 _settings.Screenshot.IsRounded,
-                _diagnosticsMode);
+                _diagnosticsMode,
+                _settings.Screenshot.AutomaticallyRecognizeQrCode,
+                _settings.Screenshot.AutomaticallyDetectPageElements);
             overlay.RoundedChanged += isRounded =>
             {
                 _settings.Screenshot.IsRounded = isRounded;
@@ -459,6 +502,12 @@ public partial class MainWindow : Window
 
     private async Task ExecuteBindingAsync(FunctionKeyBinding binding)
     {
+        if (binding.FunctionId == FunctionIds.OpenApplication)
+        {
+            OpenApplication(binding);
+            return;
+        }
+
         if (binding.FunctionId == FunctionIds.OpenFolder)
         {
             OpenFolder(binding);
@@ -466,6 +515,28 @@ public partial class MainWindow : Window
         }
 
         await ExecuteFunctionAsync(binding.FunctionId);
+    }
+
+    private void OpenApplication(FunctionKeyBinding binding)
+    {
+        var path = binding.TargetPath?.Trim();
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            ShowError($"无法启动应用：路径不存在或已失效。\n{path}");
+            return;
+        }
+
+        try
+        {
+            _hotkeyService?.UnregisterPanelKeys();
+            Hide();
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            DiagnosticLog.Write($"已启动应用：{path}");
+        }
+        catch (Exception error)
+        {
+            ShowError($"无法启动应用：{error.Message}");
+        }
     }
 
     private void OpenFolder(FunctionKeyBinding binding)
@@ -623,6 +694,7 @@ public partial class MainWindow : Window
             FunctionIds.PinClipboard => FunctionIds.PinClipboard,
             FunctionIds.ShowDesktop => FunctionIds.ShowDesktop,
             FunctionIds.OpenFolder => FunctionIds.OpenFolder,
+            FunctionIds.OpenApplication => FunctionIds.OpenApplication,
             _ => null
         };
     }
@@ -707,10 +779,7 @@ public partial class MainWindow : Window
 
     private void ApplySettingsToForm()
     {
-        var modifier = NormalizeLauncherModifier(_settings.Shortcuts.LauncherModifier);
         var bindings = GetFunctionBindings();
-        CtrlModifierButton.Tag = modifier == CtrlModifier ? "Active" : null;
-        CtrlShiftModifierButton.Tag = modifier == CtrlShiftModifier ? "Active" : null;
         BindingCountText.Text = $"· {bindings.Count} 个绑定";
         ApplyKeyBindingsToForm();
         StatusText.Text =
@@ -736,6 +805,20 @@ public partial class MainWindow : Window
 
         if (_isBindingPopupOpen)
         {
+            return;
+        }
+
+        if (_isEverythingMode
+            && EverythingSearchTextBox.IsKeyboardFocusWithin)
+        {
+            return;
+        }
+
+        if (Keyboard.Modifiers == ModifierKeys.None
+            && e.Key == Key.Space)
+        {
+            e.Handled = true;
+            SetEverythingMode(!_isEverythingMode);
             return;
         }
 
@@ -780,6 +863,9 @@ public partial class MainWindow : Window
         _isBindingPopupOpen = true;
         _hotkeyService?.UnregisterPanelKeys();
         StatusText.Text = $"{key} 键未绑定；请选择绑定类型";
+        Dispatcher.BeginInvoke(
+            () => UnboundApplicationButton.Focus(),
+            DispatcherPriority.Input);
     }
 
     private void ShowBoundBindingPopup(
@@ -794,15 +880,23 @@ public partial class MainWindow : Window
         BoundPopupShortcutText.Text =
             FormatLauncherShortcut(modifier, binding.Key);
         BoundPopupKeyContent.Content = GetBindingContent(binding);
-        BoundPopupKeyContent.ContentTemplate = binding.FunctionId == FunctionIds.OpenFolder
-            ? (DataTemplate)FindResource("FolderPopupKeyContentTemplate")
-            : GetFunctionTemplate(binding.FunctionId);
+        BoundPopupKeyContent.ContentTemplate = binding.FunctionId switch
+        {
+            FunctionIds.OpenFolder => (DataTemplate)FindResource("FolderPopupKeyContentTemplate"),
+            FunctionIds.OpenApplication => (DataTemplate)FindResource("ApplicationPopupKeyContentTemplate"),
+            _ => GetFunctionTemplate(binding.FunctionId)
+        };
         BoundPopupFunctionNameText.Text = GetBindingName(binding);
-        BoundPopupBindingTypeText.Text = binding.FunctionId == FunctionIds.OpenFolder
-            ? "文件夹"
-            : "工具";
+        BoundPopupBindingTypeText.Text = binding.FunctionId switch
+        {
+            FunctionIds.OpenFolder => "文件夹",
+            FunctionIds.OpenApplication => "应用",
+            _ => "工具"
+        };
         BoundPopupFunctionDescriptionText.Text = GetBindingDescription(binding);
-        var bindingBrush = GetBindingBrush(binding.ColorTheme);
+        var bindingBrush = binding.FunctionId == FunctionIds.OpenApplication
+            ? (System.Windows.Media.Brush)FindResource("KeyBackgroundBrush")
+            : GetBindingBrush(binding.ColorTheme);
         if (BoundPopupKeyContent.Parent is Border keyBorder)
         {
             keyBorder.Background = bindingBrush;
@@ -820,9 +914,144 @@ public partial class MainWindow : Window
         OpenFolderSettingsPopup(isEditing: false);
     }
 
+    private void UnboundApplicationButton_Click(object sender, RoutedEventArgs e)
+    {
+        OpenApplicationPicker(isEditing: false);
+    }
+
     private void UnboundToolButton_Click(object sender, RoutedEventArgs e)
     {
         OpenToolSettingsPopup(isEditing: false);
+    }
+
+    private void OpenApplicationPicker(bool isEditing)
+    {
+        if (_selectedBindingKey is null)
+        {
+            return;
+        }
+
+        var sourcePopup = isEditing ? BoundBindingPopup : UnboundBindingPopup;
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "选择要绑定的应用",
+            Filter = "应用程序和快捷方式|*.exe;*.lnk;*.appref-ms|应用程序|*.exe|快捷方式|*.lnk;*.appref-ms|所有文件|*.*",
+            CheckFileExists = true,
+            Multiselect = false,
+            DereferenceLinks = false,
+            RestoreDirectory = true
+        };
+
+        sourcePopup.StaysOpen = true;
+        bool? result;
+        try
+        {
+            result = dialog.ShowDialog(this);
+        }
+        finally
+        {
+            sourcePopup.StaysOpen = false;
+        }
+
+        if (result != true || string.IsNullOrWhiteSpace(dialog.FileName))
+        {
+            sourcePopup.IsOpen = true;
+            _isBindingPopupOpen = true;
+            return;
+        }
+
+        SaveApplicationBinding(dialog.FileName);
+    }
+
+    private void SaveApplicationBinding(string applicationPath)
+    {
+        if (_selectedBindingKey is null || !File.Exists(applicationPath))
+        {
+            StatusText.Text = "请选择有效的应用程序或快捷方式";
+            return;
+        }
+
+        var existingBinding = FindBinding(_selectedBindingKey);
+        var previousBinding = existingBinding is null
+            ? null
+            : new FunctionKeyBinding
+            {
+                Key = existingBinding.Key,
+                FunctionId = existingBinding.FunctionId,
+                ColorTheme = existingBinding.ColorTheme,
+                DisplayName = existingBinding.DisplayName,
+                TargetPath = existingBinding.TargetPath
+            };
+
+        if (existingBinding is null)
+        {
+            existingBinding = new FunctionKeyBinding { Key = _selectedBindingKey };
+            _settings.FunctionBindings.Items.Add(existingBinding);
+        }
+
+        existingBinding.FunctionId = FunctionIds.OpenApplication;
+        existingBinding.ColorTheme = BindingColorThemes.Cobalt;
+        existingBinding.DisplayName = GetApplicationDisplayName(applicationPath);
+        existingBinding.TargetPath = applicationPath;
+
+        ApplyLauncherBindings();
+        _settingsService.Save(_settings);
+        ApplySettingsToForm();
+        var globalErrors = RegisterConfiguredHotkeys();
+        if (globalErrors.Count > 0)
+        {
+            if (previousBinding is null)
+            {
+                _settings.FunctionBindings.Items.Remove(existingBinding);
+            }
+            else
+            {
+                existingBinding.FunctionId = previousBinding.FunctionId;
+                existingBinding.ColorTheme = previousBinding.ColorTheme;
+                existingBinding.DisplayName = previousBinding.DisplayName;
+                existingBinding.TargetPath = previousBinding.TargetPath;
+            }
+
+            ApplyLauncherBindings();
+            _settingsService.Save(_settings);
+            ApplySettingsToForm();
+            RegisterConfiguredHotkeys();
+            _hotkeyService?.RegisterPanelKeys(GetFunctionBindings());
+            StatusText.Text = $"{FormatLauncherShortcut(NormalizeLauncherModifier(_settings.Shortcuts.LauncherModifier), _selectedBindingKey)} 注册失败或已被占用";
+            return;
+        }
+
+        var panelErrors = _hotkeyService?.RegisterPanelKeys(GetFunctionBindings()) ?? [];
+        var shortcut = FormatLauncherShortcut(
+            NormalizeLauncherModifier(_settings.Shortcuts.LauncherModifier),
+            _selectedBindingKey);
+        var applicationName = existingBinding.DisplayName;
+        CloseBindingPopups();
+        StatusText.Text = panelErrors.Count == 0
+            ? $"已绑定应用 {applicationName}（{shortcut}）"
+            : $"应用已绑定；面板单键注册失败：{string.Join("；", panelErrors)}";
+        DiagnosticLog.Write($"已保存应用绑定：{applicationName}，路径：{applicationPath}。");
+    }
+
+    private static string GetApplicationDisplayName(string applicationPath)
+    {
+        if (string.Equals(Path.GetExtension(applicationPath), ".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var description = FileVersionInfo.GetVersionInfo(applicationPath).FileDescription?.Trim();
+                if (!string.IsNullOrWhiteSpace(description))
+                {
+                    return description;
+                }
+            }
+            catch
+            {
+                // 文件版本信息缺失时使用文件名，不阻止创建绑定。
+            }
+        }
+
+        return Path.GetFileNameWithoutExtension(applicationPath);
     }
 
     private void OpenFolderSettingsPopup(bool isEditing)
@@ -1036,10 +1265,19 @@ public partial class MainWindow : Window
     private void EditBoundFunction_Click(object sender, RoutedEventArgs e)
     {
         if (_selectedBindingKey is not null
-            && FindBinding(_selectedBindingKey) is { FunctionId: FunctionIds.OpenFolder })
+            && FindBinding(_selectedBindingKey) is { } binding)
         {
-            OpenFolderSettingsPopup(isEditing: true);
-            return;
+            if (binding.FunctionId == FunctionIds.OpenFolder)
+            {
+                OpenFolderSettingsPopup(isEditing: true);
+                return;
+            }
+
+            if (binding.FunctionId == FunctionIds.OpenApplication)
+            {
+                OpenApplicationPicker(isEditing: true);
+                return;
+            }
         }
 
         OpenToolSettingsPopup(isEditing: true);
@@ -1271,7 +1509,9 @@ public partial class MainWindow : Window
             if (FindBinding(key) is { } binding)
             {
                 button.Style = (Style)FindResource("BoundKeyStyle");
-                button.Background = GetBindingBrush(binding.ColorTheme);
+                button.Background = binding.FunctionId == FunctionIds.OpenApplication
+                    ? (System.Windows.Media.Brush)FindResource("KeyBackgroundBrush")
+                    : GetBindingBrush(binding.ColorTheme);
                 button.Content = GetBindingContent(binding);
                 button.ContentTemplate = GetFunctionTemplate(binding.FunctionId);
                 button.ToolTip =
@@ -1306,6 +1546,7 @@ public partial class MainWindow : Window
             FunctionIds.PinClipboard => "PinClipboardKeyContentTemplate",
             FunctionIds.ShowDesktop => "ShowDesktopKeyContentTemplate",
             FunctionIds.OpenFolder => "FolderKeyContentTemplate",
+            FunctionIds.OpenApplication => "ApplicationKeyContentTemplate",
             _ => "ScreenshotKeyContentTemplate"
         };
         return (DataTemplate)FindResource(resourceName);
@@ -1317,6 +1558,7 @@ public partial class MainWindow : Window
         {
             FunctionIds.PinClipboard => "钉图",
             FunctionIds.ShowDesktop => "返回桌面",
+            FunctionIds.OpenApplication => "应用",
             _ => "截图"
         };
     }
@@ -1327,27 +1569,37 @@ public partial class MainWindow : Window
         {
             FunctionIds.PinClipboard => "钉住剪贴板内容",
             FunctionIds.ShowDesktop => "快速回到桌面",
+            FunctionIds.OpenApplication => "启动所选应用",
             _ => "区域截图"
         };
     }
 
     private static object GetBindingContent(FunctionKeyBinding binding)
     {
-        return binding.FunctionId == FunctionIds.OpenFolder
-            ? binding
-            : binding.Key;
+        return binding.FunctionId switch
+        {
+            FunctionIds.OpenFolder => binding,
+            FunctionIds.OpenApplication => (object?)FileIconService.GetIcon(
+                binding.TargetPath ?? string.Empty,
+                isDirectory: false,
+                requestedSize: 40) ?? binding.Key,
+            _ => binding.Key
+        };
     }
 
     private static string GetBindingName(FunctionKeyBinding binding)
     {
-        return binding.FunctionId == FunctionIds.OpenFolder
-            ? string.IsNullOrWhiteSpace(binding.DisplayName) ? "文件夹" : binding.DisplayName
-            : GetFunctionName(binding.FunctionId);
+        return binding.FunctionId switch
+        {
+            FunctionIds.OpenFolder => string.IsNullOrWhiteSpace(binding.DisplayName) ? "文件夹" : binding.DisplayName,
+            FunctionIds.OpenApplication => string.IsNullOrWhiteSpace(binding.DisplayName) ? "应用" : binding.DisplayName,
+            _ => GetFunctionName(binding.FunctionId)
+        };
     }
 
     private static string GetBindingDescription(FunctionKeyBinding binding)
     {
-        return binding.FunctionId == FunctionIds.OpenFolder
+        return binding.FunctionId is FunctionIds.OpenFolder or FunctionIds.OpenApplication
             ? binding.TargetPath ?? string.Empty
             : GetFunctionDescription(binding.FunctionId);
     }
@@ -1403,51 +1655,439 @@ public partial class MainWindow : Window
 
     private void SearchButton_Click(object sender, RoutedEventArgs e)
     {
-        StatusText.Text = "搜索绑定将在后续版本开放";
+        SetEverythingMode(true);
+    }
+
+    private void QuickPanelTabButton_Click(object sender, RoutedEventArgs e)
+    {
+        SetEverythingMode(false);
+    }
+
+    private void EverythingTabButton_Click(object sender, RoutedEventArgs e)
+    {
+        SetEverythingMode(true);
+    }
+
+    private void SetEverythingMode(bool enabled)
+    {
+        if (_isBindingPopupOpen)
+        {
+            CloseBindingPopups();
+        }
+
+        _isEverythingMode = enabled;
+        KeyboardGrid.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
+        EverythingSearchGrid.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        QuickPanelTabButton.Tag = enabled ? null : "Active";
+        EverythingTabButton.Tag = enabled ? "Active" : null;
+        _hotkeyService?.UnregisterPanelKeys();
+
+        if (enabled)
+        {
+            LoadCommonSearchResults();
+            UpdateSearchState(_lastSearchResultCount);
+            Dispatcher.BeginInvoke(
+                () =>
+                {
+                    EverythingSearchTextBox.Focus();
+                    EverythingSearchTextBox.CaretIndex = EverythingSearchTextBox.Text.Length;
+                },
+                DispatcherPriority.Input);
+            StatusText.Text = "Everything 文件搜索 · 输入名称后回车打开";
+            return;
+        }
+
+        _searchCancellation?.Cancel();
+        var errors = _hotkeyService?.RegisterPanelKeys(GetFunctionBindings()) ?? [];
+        StatusText.Text = errors.Count == 0
+            ? "快捷面板 · 按空格切换 Everything"
+            : "面板单键注册失败：" + string.Join("；", errors);
+        Keyboard.Focus(RootGrid);
+    }
+
+    private async void EverythingSearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        EverythingSearchPlaceholder.Visibility = string.IsNullOrEmpty(EverythingSearchTextBox.Text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        ClearEverythingSearchButton.Visibility = string.IsNullOrEmpty(EverythingSearchTextBox.Text)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+
+        _searchCancellation?.Cancel();
+        _searchCancellation?.Dispose();
+        _searchCancellation = new CancellationTokenSource();
+        var cancellationToken = _searchCancellation.Token;
+        var query = EverythingSearchTextBox.Text.Trim();
+        if (query.Length == 0)
+        {
+            _lastSearchResultCount = null;
+            EverythingSearchResultsList.ItemsSource = null;
+            UpdateSearchState();
+            return;
+        }
+
+        try
+        {
+            await Task.Delay(120, cancellationToken);
+            StatusText.Text = $"正在搜索“{query}”…";
+            var results = await _everythingSearchService.SearchAsync(query, 50, cancellationToken);
+            await Task.Run(
+                () =>
+                {
+                    foreach (var result in results)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        result.Icon = FileIconService.GetIcon(result.FullPath, result.IsDirectory);
+                    }
+                },
+                cancellationToken);
+
+            cancellationToken.ThrowIfCancellationRequested();
+            EverythingSearchResultsList.ItemsSource = results;
+            _lastSearchResultCount = results.Count;
+            if (results.Count > 0)
+            {
+                EverythingSearchResultsList.SelectedIndex = 0;
+            }
+            UpdateSearchState(results.Count);
+            StatusText.Text = results.Count == 0
+                ? $"未找到与“{query}”匹配的文件或文件夹"
+                : $"Everything 找到 {results.Count} 条结果 · 回车打开";
+        }
+        catch (OperationCanceledException)
+        {
+            // 新输入会取消旧查询，旧结果无需更新界面。
+        }
+        catch (EverythingUnavailableException error)
+        {
+            _lastSearchResultCount = 0;
+            EverythingSearchResultsList.ItemsSource = null;
+            ShowSearchUnavailableState(error.Message);
+            DiagnosticLog.Write($"Everything 不可用：{error}");
+        }
+        catch (Exception error)
+        {
+            _lastSearchResultCount = 0;
+            EverythingSearchResultsList.ItemsSource = null;
+            ShowSearchUnavailableState("搜索发生异常，请稍后重试。");
+            DiagnosticLog.Write($"Everything 搜索异常：{error}");
+        }
+    }
+
+    private void EverythingSearchTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            if (!string.IsNullOrEmpty(EverythingSearchTextBox.Text))
+            {
+                EverythingSearchTextBox.Clear();
+            }
+            else
+            {
+                SetEverythingMode(false);
+            }
+            return;
+        }
+
+        if (e.Key == Key.Down && EverythingSearchResultsList.Items.Count > 0)
+        {
+            e.Handled = true;
+            EverythingSearchResultsList.SelectedIndex = Math.Min(
+                EverythingSearchResultsList.SelectedIndex + 1,
+                EverythingSearchResultsList.Items.Count - 1);
+            EverythingSearchResultsList.ScrollIntoView(EverythingSearchResultsList.SelectedItem);
+            return;
+        }
+
+        if (e.Key == Key.Up && EverythingSearchResultsList.Items.Count > 0)
+        {
+            e.Handled = true;
+            EverythingSearchResultsList.SelectedIndex = Math.Max(
+                EverythingSearchResultsList.SelectedIndex - 1,
+                0);
+            EverythingSearchResultsList.ScrollIntoView(EverythingSearchResultsList.SelectedItem);
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            if (EverythingSearchResultsList.SelectedItem is EverythingSearchResult result)
+            {
+                OpenSearchResult(result);
+            }
+        }
+    }
+
+    private void ClearEverythingSearchButton_Click(object sender, RoutedEventArgs e)
+    {
+        EverythingSearchTextBox.Clear();
+        EverythingSearchTextBox.Focus();
+    }
+
+    private void SearchResultItem_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is ListBoxItem { DataContext: EverythingSearchResult result })
+        {
+            e.Handled = true;
+            OpenSearchResult(result);
+        }
+    }
+
+    private void EverythingSearchGrid_PreviewMouseLeftButtonDown(
+        object sender,
+        MouseButtonEventArgs e)
+    {
+        var source = e.OriginalSource as DependencyObject;
+        if (FindAncestor<TextBox>(source) is not null
+            || FindAncestor<Button>(source) is not null
+            || FindAncestor<ListBoxItem>(source) is not null
+            || FindAncestor<ScrollBar>(source) is not null)
+        {
+            return;
+        }
+
+        ReleaseEverythingSearchFocus();
+        e.Handled = true;
+    }
+
+    private void ReleaseEverythingSearchFocus()
+    {
+        FocusManager.SetFocusedElement(this, RootGrid);
+        RootGrid.Focus();
+        Keyboard.Focus(RootGrid);
+        StatusText.Text = "Everything 文件搜索 · 已退出输入状态";
+    }
+
+    private void OpenSearchResult(EverythingSearchResult result)
+    {
+        if (!File.Exists(result.FullPath) && !Directory.Exists(result.FullPath))
+        {
+            ShowError($"无法打开：路径不存在或已失效。\n{result.FullPath}");
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(result.FullPath) { UseShellExecute = true });
+            RecordSearchUsage(result.FullPath);
+            _hotkeyService?.UnregisterPanelKeys();
+            _outsideClickMonitor.Stop();
+            Hide();
+            DiagnosticLog.Write($"已通过 Everything 打开：{result.FullPath}");
+        }
+        catch (Exception error)
+        {
+            ShowError($"无法打开搜索结果：{error.Message}");
+        }
+    }
+
+    private void RecordSearchUsage(string fullPath)
+    {
+        _settings.SearchUsage ??= new SearchUsageSettings();
+        _settings.SearchUsage.Items ??= [];
+        var item = _settings.SearchUsage.Items.FirstOrDefault(
+            usage => string.Equals(usage.FullPath, fullPath, StringComparison.OrdinalIgnoreCase));
+        if (item is null)
+        {
+            item = new SearchUsageItem { FullPath = fullPath };
+            _settings.SearchUsage.Items.Add(item);
+        }
+
+        item.OpenCount++;
+        item.LastOpenedUtc = DateTime.UtcNow;
+        _settings.SearchUsage.Items = _settings.SearchUsage.Items
+            .OrderByDescending(usage => usage.OpenCount)
+            .ThenByDescending(usage => usage.LastOpenedUtc)
+            .Take(30)
+            .ToList();
+        _settingsService.Save(_settings);
+    }
+
+    private void LoadCommonSearchResults()
+    {
+        _settings.SearchUsage ??= new SearchUsageSettings();
+        _settings.SearchUsage.Items ??= [];
+        var commonResults = new List<EverythingSearchResult>();
+        foreach (var usage in _settings.SearchUsage.Items
+                     .OrderByDescending(item => item.OpenCount)
+                     .ThenByDescending(item => item.LastOpenedUtc))
+        {
+            if (commonResults.Count >= 3)
+            {
+                break;
+            }
+
+            var result = CreateLocalSearchResult(usage.FullPath, shortcutDisplay: null);
+            if (result is not null)
+            {
+                commonResults.Add(result);
+            }
+        }
+
+        foreach (var binding in GetFunctionBindings()
+                     .Where(item => item.FunctionId == FunctionIds.OpenFolder))
+        {
+            if (commonResults.Count >= 3
+                || string.IsNullOrWhiteSpace(binding.TargetPath)
+                || commonResults.Any(result => string.Equals(
+                    result.FullPath,
+                    binding.TargetPath,
+                    StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            var shortcut = FormatLauncherShortcut(
+                NormalizeLauncherModifier(_settings.Shortcuts.LauncherModifier),
+                binding.Key);
+            var result = CreateLocalSearchResult(binding.TargetPath, shortcut);
+            if (result is not null)
+            {
+                commonResults.Add(result);
+            }
+        }
+
+        CommonSearchResultsList.ItemsSource = commonResults;
+        CommonSearchEmptyHint.Visibility = commonResults.Count == 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private static EverythingSearchResult? CreateLocalSearchResult(
+        string fullPath,
+        string? shortcutDisplay)
+    {
+        var isDirectory = Directory.Exists(fullPath);
+        if (!isDirectory && !File.Exists(fullPath))
+        {
+            return null;
+        }
+
+        var trimmedPath = fullPath.TrimEnd(Path.DirectorySeparatorChar);
+        var name = Path.GetFileName(trimmedPath);
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            name = trimmedPath;
+        }
+
+        long? size = null;
+        DateTime? modified = null;
+        try
+        {
+            if (isDirectory)
+            {
+                modified = Directory.GetLastWriteTime(fullPath);
+            }
+            else
+            {
+                var fileInfo = new FileInfo(fullPath);
+                size = fileInfo.Length;
+                modified = fileInfo.LastWriteTime;
+            }
+        }
+        catch
+        {
+            // 文件信息读取失败仍允许展示和打开。
+        }
+
+        return new EverythingSearchResult
+        {
+            Name = name,
+            FullPath = fullPath,
+            PathDisplay = isDirectory ? fullPath : Path.GetDirectoryName(fullPath) ?? fullPath,
+            IsDirectory = isDirectory,
+            Size = size,
+            ModifiedTime = modified,
+            Icon = FileIconService.GetIcon(fullPath, isDirectory),
+            ShortcutDisplay = shortcutDisplay ?? string.Empty
+        };
+    }
+
+    private void UpdateSearchState(int? resultCount = null)
+    {
+        var hasQuery = !string.IsNullOrWhiteSpace(EverythingSearchTextBox.Text);
+        EverythingInitialStateGrid.Visibility = hasQuery ? Visibility.Collapsed : Visibility.Visible;
+        EverythingResultsStateGrid.Visibility = hasQuery && resultCount.GetValueOrDefault() > 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        EverythingEmptyStateGrid.Visibility = hasQuery && resultCount == 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        if (hasQuery && resultCount == 0)
+        {
+            EverythingEmptyTitleText.Text = "未找到相关结果";
+            EverythingEmptyMessageText.Text = $"没有找到与“{EverythingSearchTextBox.Text.Trim()}”匹配的文件或文件夹";
+        }
+    }
+
+    private void ShowSearchUnavailableState(string message)
+    {
+        EverythingInitialStateGrid.Visibility = Visibility.Collapsed;
+        EverythingResultsStateGrid.Visibility = Visibility.Collapsed;
+        EverythingEmptyStateGrid.Visibility = Visibility.Visible;
+        EverythingEmptyTitleText.Text = "Everything 暂不可用";
+        EverythingEmptyMessageText.Text = message;
+        StatusText.Text = message;
     }
 
     private void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
-        StatusText.Text =
-            $"面板 {_settings.Shortcuts.OpenPanel} · 截图 {_settings.Shortcuts.Screenshot} · "
-            + $"桌面 {_settings.Shortcuts.ShowDesktop} · 钉图 {_settings.Shortcuts.PinClipboard}";
-    }
-
-    private void ModifierButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { CommandParameter: string requestedModifier })
+        if (_settingsWindow is not null)
         {
+            _settingsWindow.Activate();
             return;
         }
 
-        var modifier = NormalizeLauncherModifier(requestedModifier);
-        if (string.Equals(
-                _settings.Shortcuts.LauncherModifier,
-                modifier,
-                StringComparison.OrdinalIgnoreCase))
-        {
-            StatusText.Text = $"当前已使用 {modifier} + 对应键位";
-            return;
-        }
+        CloseBindingPopups();
+        _hotkeyService?.UnregisterPanelKeys();
+        _outsideClickMonitor.Stop();
+        Hide();
 
-        _settings.Shortcuts.LauncherModifier = modifier;
-        ApplyLauncherBindings();
-        ApplySettingsToForm();
-        var errors = RegisterConfiguredHotkeys();
-        if (errors.Count == 0)
+        _settingsWindow = new SettingsWindow(_settings, _settingsService, _diagnosticsMode);
+        _settingsWindow.Closed += (_, _) =>
         {
-            StatusText.Text = $"已切换为 {modifier} + 对应键位";
-        }
-        DiagnosticLog.Write(
-            errors.Count == 0
-                ? $"修饰键已切换为 {modifier}。"
-                : $"修饰键切换为 {modifier} 后存在注册失败：{string.Join("；", errors)}");
+            _settingsWindow = null;
+            ApplyLauncherBindings();
+            ApplySettingsToForm();
+            var errors = RegisterConfiguredHotkeys();
+            ShowPanel();
+            if (errors.Count > 0)
+            {
+                StatusText.Text = "部分快捷键注册失败：" + string.Join("；", errors);
+            }
+        };
+        _settingsWindow.Show();
+        _settingsWindow.Activate();
+        DiagnosticLog.Write("设置窗口已打开。");
     }
 
     private void Panel_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ButtonState != MouseButtonState.Pressed
-            || FindAncestor<Button>(e.OriginalSource as DependencyObject) is not null)
+        if (e.ButtonState != MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        var source = e.OriginalSource as DependencyObject;
+        if (_isEverythingMode && IsDescendantOf(source, EverythingSearchGrid))
+        {
+            if (FindAncestor<TextBox>(source) is not null
+                || FindAncestor<Button>(source) is not null
+                || FindAncestor<ListBoxItem>(source) is not null
+                || FindAncestor<ScrollBar>(source) is not null)
+            {
+                return;
+            }
+
+            ReleaseEverythingSearchFocus();
+            e.Handled = true;
+            return;
+        }
+
+        if (FindAncestor<Button>(source) is not null)
         {
             return;
         }
@@ -1477,6 +2117,23 @@ public partial class MainWindow : Window
         }
 
         return null;
+    }
+
+    private static bool IsDescendantOf(
+        DependencyObject? source,
+        DependencyObject ancestor)
+    {
+        while (source is not null)
+        {
+            if (ReferenceEquals(source, ancestor))
+            {
+                return true;
+            }
+
+            source = VisualTreeHelper.GetParent(source);
+        }
+
+        return false;
     }
 
     private void ExitApplication()
