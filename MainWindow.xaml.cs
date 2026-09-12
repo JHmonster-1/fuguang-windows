@@ -20,6 +20,10 @@ public partial class MainWindow : Window
     private const string CtrlModifier = "Ctrl";
     private const string CtrlShiftModifier = "Ctrl+Shift";
     private const string AltModifier = "Alt";
+    private const uint MonitorDefaultToNearest = 2;
+    private const uint SwpNoZOrder = 0x0004;
+    private const uint SwpNoActivate = 0x0010;
+    private const int EffectiveDpi = 0;
 
     private static readonly HashSet<string> SupportedBindingKeys =
     [
@@ -93,6 +97,7 @@ public partial class MainWindow : Window
     private void MainWindow_SourceInitialized(object? sender, EventArgs e)
     {
         DiagnosticLog.Write("主窗口 SourceInitialized。");
+        CenterPanelOnCursorScreen();
         _hotkeyService = new HotkeyService(this);
         _hotkeyService.HotkeyPressed += HotkeyService_HotkeyPressed;
         RegisterConfiguredHotkeys();
@@ -319,6 +324,7 @@ public partial class MainWindow : Window
     {
         DiagnosticLog.Write($"ShowPanel，当前可见：{IsVisible}。");
         _suppressAutoHideUntilUtc = DateTime.UtcNow.AddMilliseconds(600);
+        CenterPanelOnCursorScreen();
         if (!IsVisible)
         {
             Show();
@@ -360,6 +366,80 @@ public partial class MainWindow : Window
             DispatcherPriority.Input);
     }
 
+    private void CenterPanelOnCursorScreen()
+    {
+        try
+        {
+            var cursor = Forms.Cursor.Position;
+            var monitor = MonitorFromPoint(
+                new NativePoint(cursor.X, cursor.Y),
+                MonitorDefaultToNearest);
+            if (monitor == IntPtr.Zero)
+            {
+                DiagnosticLog.Write("无法取得鼠标所在显示器，保留当前面板位置。");
+                return;
+            }
+
+            var monitorInfo = new MonitorInfo
+            {
+                Size = (uint)Marshal.SizeOf<MonitorInfo>()
+            };
+            if (!GetMonitorInfo(monitor, ref monitorInfo))
+            {
+                DiagnosticLog.Write("无法取得鼠标所在显示器工作区，保留当前面板位置。");
+                return;
+            }
+
+            var dpiX = 96u;
+            var dpiY = 96u;
+            try
+            {
+                if (GetDpiForMonitor(monitor, EffectiveDpi, out var monitorDpiX, out var monitorDpiY) == 0)
+                {
+                    dpiX = monitorDpiX;
+                    dpiY = monitorDpiY;
+                }
+            }
+            catch (DllNotFoundException)
+            {
+                DiagnosticLog.Write("当前系统不支持按显示器读取 DPI，使用 96 DPI 定位面板。");
+            }
+            catch (EntryPointNotFoundException)
+            {
+                DiagnosticLog.Write("当前系统缺少显示器 DPI 接口，使用 96 DPI 定位面板。");
+            }
+
+            var panelWidth = Math.Max(1, (int)Math.Round(Width * dpiX / 96d));
+            var panelHeight = Math.Max(1, (int)Math.Round(Height * dpiY / 96d));
+            var workArea = monitorInfo.WorkArea;
+            var left = workArea.Left + Math.Max(0, (workArea.Right - workArea.Left - panelWidth) / 2);
+            var top = workArea.Top + Math.Max(0, (workArea.Bottom - workArea.Top - panelHeight) / 2);
+            var handle = new WindowInteropHelper(this).EnsureHandle();
+
+            if (!SetWindowPos(
+                    handle,
+                    IntPtr.Zero,
+                    left,
+                    top,
+                    panelWidth,
+                    panelHeight,
+                    SwpNoZOrder | SwpNoActivate))
+            {
+                DiagnosticLog.Write("将面板移动到鼠标所在显示器中心失败，保留当前面板位置。");
+                return;
+            }
+
+            DiagnosticLog.Write(
+                $"面板已定位到鼠标所在显示器中心：鼠标 {cursor.X},{cursor.Y}，"
+                + $"工作区 {workArea.Left},{workArea.Top},{workArea.Right - workArea.Left}×{workArea.Bottom - workArea.Top}，"
+                + $"面板 {left},{top},{panelWidth}×{panelHeight}，DPI {dpiX}×{dpiY}。");
+        }
+        catch (Exception error)
+        {
+            DiagnosticLog.Write($"按鼠标所在显示器居中面板失败，保留当前面板位置：{error.Message}");
+        }
+    }
+
     private async Task BeginScreenshotAsync()
     {
         if (_isSelectingScreenshot)
@@ -369,12 +449,20 @@ public partial class MainWindow : Window
 
         _isSelectingScreenshot = true;
         _hotkeyService?.UnregisterPanelKeys();
+        var screenshotTimer = Stopwatch.StartNew();
         Hide();
-        await Task.Delay(180);
 
         try
         {
-            var desktop = ScreenCaptureService.CaptureVirtualDesktop();
+            // 只等待 WPF 与桌面合成器真正移除面板，避免固定等待 180 毫秒，
+            // 同时防止隐藏动画尚未提交时把面板截进背景。
+            await Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Render);
+            FlushDesktopComposition();
+            var hiddenElapsed = screenshotTimer.ElapsedMilliseconds;
+
+            // GDI 截取与 BitmapSource 创建不占用界面线程，避免大屏、多屏时消息循环卡顿。
+            var desktop = await Task.Run(ScreenCaptureService.CaptureVirtualDesktop);
+            var captureElapsed = screenshotTimer.ElapsedMilliseconds;
             var overlay = new SelectionOverlay(
                 desktop,
                 _settings.Screenshot.IsRounded,
@@ -410,11 +498,31 @@ public partial class MainWindow : Window
             overlay.Closed += (_, _) => _isSelectingScreenshot = false;
             overlay.Show();
             overlay.Activate();
+            DiagnosticLog.Write(
+                $"截图层已显示：面板隐藏 {hiddenElapsed} 毫秒，屏幕捕获 {captureElapsed - hiddenElapsed} 毫秒，"
+                + $"截图层创建与显示 {screenshotTimer.ElapsedMilliseconds - captureElapsed} 毫秒，"
+                + $"总计 {screenshotTimer.ElapsedMilliseconds} 毫秒；画面 {desktop.Image.PixelWidth}×{desktop.Image.PixelHeight}。");
         }
         catch (Exception error)
         {
             _isSelectingScreenshot = false;
             ShowError($"无法开始截图：{error.Message}");
+        }
+    }
+
+    private static void FlushDesktopComposition()
+    {
+        try
+        {
+            _ = DwmFlush();
+        }
+        catch (DllNotFoundException)
+        {
+            // 非 DWM 环境下继续截图，WPF 的 Render 调度已完成基础隐藏刷新。
+        }
+        catch (EntryPointNotFoundException)
+        {
+            // 兼容缺少 DwmFlush 的旧系统环境。
         }
     }
 
@@ -2174,7 +2282,64 @@ public partial class MainWindow : Window
     private static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(
+        NativePoint point,
+        uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(
+        IntPtr monitor,
+        ref MonitorInfo monitorInfo);
+
+    [DllImport("Shcore.dll")]
+    private static extern int GetDpiForMonitor(
+        IntPtr monitor,
+        int dpiType,
+        out uint dpiX,
+        out uint dpiY);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmFlush();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(
+        IntPtr window,
+        IntPtr insertAfter,
+        int x,
+        int y,
+        int width,
+        int height,
+        uint flags);
+
+    [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DestroyIcon(IntPtr iconHandle);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly struct NativePoint(int x, int y)
+    {
+        public readonly int X = x;
+        public readonly int Y = y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public uint Size;
+        public NativeRect MonitorArea;
+        public NativeRect WorkArea;
+        public uint Flags;
+    }
 
 }

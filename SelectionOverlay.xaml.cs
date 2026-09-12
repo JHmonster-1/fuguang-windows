@@ -123,6 +123,9 @@ public partial class SelectionOverlay : Window
     private bool _isAutoSelectionPreview;
     private bool _isAutoSelectionFullscreen;
     private bool _isAutoSelectionPressPending;
+    private bool _isPointerPreviewUpdateQueued;
+    private bool _queuedAutomaticSelectionUpdate;
+    private System.Windows.Point _queuedPointerPreviewPoint;
     private IntPtr _overlayHandle;
 
     public SelectionOverlay(
@@ -172,6 +175,9 @@ public partial class SelectionOverlay : Window
         Loaded += SelectionOverlay_Loaded;
         Closed += (_, _) =>
         {
+            CompositionTarget.Rendering -= ApplyQueuedPointerPreviewUpdate;
+            _isPointerPreviewUpdateQueued = false;
+            _queuedAutomaticSelectionUpdate = false;
             _qrDetectionCancellation?.Cancel();
             _qrDetectionCancellation?.Dispose();
             _qrDetectionCancellation = null;
@@ -351,7 +357,7 @@ public partial class SelectionOverlay : Window
     {
         var point = ClampPoint(e.GetPosition(CaptureSurface));
         _lastPointerPosition = point;
-        UpdateMagnifier(point);
+        QueuePointerPreviewUpdate(point);
 
         if (_isAutoSelectionPressPending)
         {
@@ -419,7 +425,7 @@ public partial class SelectionOverlay : Window
             {
                 if (_enableAutoElementDetection)
                 {
-                    UpdateAutomaticSelection(point);
+                    QueuePointerPreviewUpdate(point, updateAutomaticSelection: true);
                 }
                 Cursor = Cursors.Cross;
                 return;
@@ -5777,6 +5783,43 @@ public partial class SelectionOverlay : Window
         UpdateMagnifierColorText();
         PositionMagnifier(point);
         MagnifierPanel.Visibility = Visibility.Visible;
+    }
+
+    private void QueuePointerPreviewUpdate(
+        System.Windows.Point point,
+        bool updateAutomaticSelection = false)
+    {
+        _queuedPointerPreviewPoint = point;
+        _queuedAutomaticSelectionUpdate |= updateAutomaticSelection;
+        if (_isPointerPreviewUpdateQueued)
+        {
+            return;
+        }
+
+        // 鼠标事件可能远高于屏幕刷新率。放大镜创建位图、自动选区查询窗口层级均只需
+        // 每个渲染帧执行一次，合并同一帧内的事件可消除快速移动时的卡顿与无效分配。
+        _isPointerPreviewUpdateQueued = true;
+        CompositionTarget.Rendering += ApplyQueuedPointerPreviewUpdate;
+    }
+
+    private void ApplyQueuedPointerPreviewUpdate(object? sender, EventArgs e)
+    {
+        CompositionTarget.Rendering -= ApplyQueuedPointerPreviewUpdate;
+        _isPointerPreviewUpdateQueued = false;
+
+        var point = _queuedPointerPreviewPoint;
+        var updateAutomaticSelection = _queuedAutomaticSelectionUpdate;
+        _queuedAutomaticSelectionUpdate = false;
+        if (!IsLoaded)
+        {
+            return;
+        }
+
+        UpdateMagnifier(point);
+        if (updateAutomaticSelection)
+        {
+            UpdateAutomaticSelection(point);
+        }
     }
 
     private byte[] CreateMagnifierPreview(int pixelX, int pixelY)
