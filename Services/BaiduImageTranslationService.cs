@@ -215,7 +215,9 @@ public sealed class BaiduImageTranslationService
         if (TryGetString(data, "pasteImg", out var pastedImageBase64)
             && !string.IsNullOrWhiteSpace(pastedImageBase64))
         {
-            pastedImage = DecodeImage(pastedImageBase64);
+            pastedImage = CropToOriginalSelection(
+                DecodeImage(pastedImageBase64),
+                encodedImage.ContentBounds);
         }
 
         if (pastedImage is null && string.IsNullOrWhiteSpace(translatedText))
@@ -244,13 +246,6 @@ public sealed class BaiduImageTranslationService
                 "image_too_small");
         }
 
-        if (longestSide / (double)shortestSide > MaximumAspectRatio)
-        {
-            throw new BaiduImageTranslationException(
-                "截图选区过于狭长，长宽比需不超过 3:1。",
-                "aspect_ratio_invalid");
-        }
-
         BitmapSource image = source;
         if (longestSide > MaximumImageDimension)
         {
@@ -262,10 +257,21 @@ public sealed class BaiduImageTranslationService
             }
         }
 
+        var originalWidth = image.PixelWidth;
+        var originalHeight = image.PixelHeight;
+        var contentBounds = NormalizedBounds.Full;
+        if (Math.Max(originalWidth, originalHeight)
+            / (double)Math.Min(originalWidth, originalHeight) > MaximumAspectRatio)
+        {
+            image = PadToSupportedAspectRatio(image, out contentBounds);
+            DiagnosticLog.Write(
+                $"截图翻译自动补边：{originalWidth}×{originalHeight} -> {image.PixelWidth}×{image.PixelHeight}。");
+        }
+
         var png = EncodeWith(new PngBitmapEncoder(), image);
         if (png.Length <= MaximumImageBytes)
         {
-            return new EncodedImage(png, "image/png", "selection.png");
+            return new EncodedImage(png, "image/png", "selection.png", contentBounds);
         }
 
         var jpeg = EncodeWith(new JpegBitmapEncoder { QualityLevel = 92 }, image);
@@ -276,7 +282,155 @@ public sealed class BaiduImageTranslationService
                 "image_too_large");
         }
 
-        return new EncodedImage(jpeg, "image/jpeg", "selection.jpg");
+        return new EncodedImage(jpeg, "image/jpeg", "selection.jpg", contentBounds);
+    }
+
+    private static BitmapSource PadToSupportedAspectRatio(
+        BitmapSource source,
+        out NormalizedBounds contentBounds)
+    {
+        var targetWidth = source.PixelWidth;
+        var targetHeight = source.PixelHeight;
+        if (targetWidth > targetHeight * MaximumAspectRatio)
+        {
+            targetHeight = (int)Math.Ceiling(targetWidth / MaximumAspectRatio);
+        }
+        else
+        {
+            targetWidth = (int)Math.Ceiling(targetHeight / MaximumAspectRatio);
+        }
+
+        var offsetX = (targetWidth - source.PixelWidth) / 2;
+        var offsetY = (targetHeight - source.PixelHeight) / 2;
+        var dpiX = source.DpiX > 0 ? source.DpiX : 96;
+        var dpiY = source.DpiY > 0 ? source.DpiY : 96;
+        var scaleX = 96 / dpiX;
+        var scaleY = 96 / dpiY;
+        var visual = new DrawingVisual();
+        using (var drawing = visual.RenderOpen())
+        {
+            var background = new SolidColorBrush(EstimateEdgeColor(source));
+            if (background.CanFreeze)
+            {
+                background.Freeze();
+            }
+
+            drawing.DrawRectangle(
+                background,
+                null,
+                new System.Windows.Rect(0, 0, targetWidth * scaleX, targetHeight * scaleY));
+            drawing.DrawImage(
+                source,
+                new System.Windows.Rect(
+                    offsetX * scaleX,
+                    offsetY * scaleY,
+                    source.PixelWidth * scaleX,
+                    source.PixelHeight * scaleY));
+        }
+
+        var padded = new RenderTargetBitmap(
+            targetWidth,
+            targetHeight,
+            dpiX,
+            dpiY,
+            PixelFormats.Pbgra32);
+        padded.Render(visual);
+        padded.Freeze();
+        contentBounds = new NormalizedBounds(
+            offsetX / (double)targetWidth,
+            offsetY / (double)targetHeight,
+            source.PixelWidth / (double)targetWidth,
+            source.PixelHeight / (double)targetHeight);
+        return padded;
+    }
+
+    private static Color EstimateEdgeColor(BitmapSource source)
+    {
+        BitmapSource pixels = source;
+        if (source.Format != PixelFormats.Bgra32 && source.Format != PixelFormats.Pbgra32)
+        {
+            pixels = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+        }
+
+        var sampleWidth = Math.Min(8, pixels.PixelWidth);
+        var sampleHeight = Math.Min(8, pixels.PixelHeight);
+        var rectangles = new[]
+        {
+            new System.Windows.Int32Rect(0, 0, sampleWidth, sampleHeight),
+            new System.Windows.Int32Rect(pixels.PixelWidth - sampleWidth, 0, sampleWidth, sampleHeight),
+            new System.Windows.Int32Rect(0, pixels.PixelHeight - sampleHeight, sampleWidth, sampleHeight),
+            new System.Windows.Int32Rect(
+                pixels.PixelWidth - sampleWidth,
+                pixels.PixelHeight - sampleHeight,
+                sampleWidth,
+                sampleHeight)
+        };
+        long red = 0;
+        long green = 0;
+        long blue = 0;
+        long count = 0;
+        foreach (var rectangle in rectangles)
+        {
+            var stride = rectangle.Width * 4;
+            var buffer = new byte[stride * rectangle.Height];
+            pixels.CopyPixels(rectangle, buffer, stride, 0);
+            for (var index = 0; index < buffer.Length; index += 4)
+            {
+                var alpha = buffer[index + 3];
+                if (alpha < 128)
+                {
+                    continue;
+                }
+
+                blue += buffer[index];
+                green += buffer[index + 1];
+                red += buffer[index + 2];
+                count++;
+            }
+        }
+
+        return count == 0
+            ? Colors.White
+            : Color.FromRgb(
+                (byte)(red / count),
+                (byte)(green / count),
+                (byte)(blue / count));
+    }
+
+    private static BitmapSource CropToOriginalSelection(
+        BitmapSource source,
+        NormalizedBounds contentBounds)
+    {
+        if (contentBounds == NormalizedBounds.Full)
+        {
+            return source;
+        }
+
+        var left = Math.Clamp(
+            (int)Math.Round(contentBounds.X * source.PixelWidth),
+            0,
+            source.PixelWidth - 1);
+        var top = Math.Clamp(
+            (int)Math.Round(contentBounds.Y * source.PixelHeight),
+            0,
+            source.PixelHeight - 1);
+        var right = Math.Clamp(
+            (int)Math.Round((contentBounds.X + contentBounds.Width) * source.PixelWidth),
+            left + 1,
+            source.PixelWidth);
+        var bottom = Math.Clamp(
+            (int)Math.Round((contentBounds.Y + contentBounds.Height) * source.PixelHeight),
+            top + 1,
+            source.PixelHeight);
+        var cropped = new CroppedBitmap(
+            source,
+            new System.Windows.Int32Rect(left, top, right - left, bottom - top));
+        if (cropped.CanFreeze)
+        {
+            cropped.Freeze();
+        }
+
+        return cropped;
     }
 
     private static byte[] EncodeWith(BitmapEncoder encoder, BitmapSource image)
@@ -364,7 +518,16 @@ public sealed class BaiduImageTranslationService
 
     private sealed record StoredCredentials(string AppId, string AppSecret);
 
-    private sealed record EncodedImage(byte[] Bytes, string ContentType, string FileName);
+    private sealed record EncodedImage(
+        byte[] Bytes,
+        string ContentType,
+        string FileName,
+        NormalizedBounds ContentBounds);
+
+    private readonly record struct NormalizedBounds(double X, double Y, double Width, double Height)
+    {
+        public static NormalizedBounds Full { get; } = new(0, 0, 1, 1);
+    }
 }
 
 public sealed class BaiduImageTranslationException : Exception

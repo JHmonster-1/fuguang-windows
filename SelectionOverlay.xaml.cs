@@ -3521,12 +3521,14 @@ public partial class SelectionOverlay : Window
         var stackedHeight = topHeight + gap + bottomHeight;
         var spaceAbove = Math.Max(0, _selectionBounds.Top - screenPadding);
         var spaceBelow = Math.Max(0, ActualHeight - screenPadding - _selectionBounds.Bottom);
-        var topFitsOutside = spaceAbove >= topHeight + gap;
-        var bottomFitsOutside = spaceBelow >= bottomHeight + gap;
+        var topFitsAbove = spaceAbove >= topHeight + gap;
+        var bottomFitsAbove = spaceAbove >= bottomHeight + gap;
+        var topFitsBelow = spaceBelow >= topHeight + gap;
+        var bottomFitsBelow = spaceBelow >= bottomHeight + gap;
         double topY;
         double bottomY;
 
-        if (topFitsOutside && bottomFitsOutside)
+        if (topFitsAbove && bottomFitsBelow)
         {
             topY = _selectionBounds.Top - topHeight - gap;
             bottomY = _selectionBounds.Bottom + gap;
@@ -3540,6 +3542,40 @@ public partial class SelectionOverlay : Window
         {
             topY = _selectionBounds.Bottom + gap;
             bottomY = topY + topHeight + gap;
+        }
+        else if (topFitsAbove)
+        {
+            // 上方只能容纳一条工具栏时，优先把顶部功能区放到选区外，
+            // 避免因为整组放不下就让两条工具栏一起遮挡截图内容。
+            topY = _selectionBounds.Top - topHeight - gap;
+            bottomY = Math.Clamp(
+                _selectionBounds.Top + gap,
+                screenPadding,
+                Math.Max(screenPadding, ActualHeight - bottomHeight - screenPadding));
+        }
+        else if (bottomFitsBelow)
+        {
+            bottomY = _selectionBounds.Bottom + gap;
+            topY = Math.Clamp(
+                _selectionBounds.Bottom - topHeight - gap,
+                screenPadding,
+                Math.Max(screenPadding, ActualHeight - topHeight - screenPadding));
+        }
+        else if (bottomFitsAbove)
+        {
+            bottomY = _selectionBounds.Top - bottomHeight - gap;
+            topY = Math.Clamp(
+                _selectionBounds.Top + gap,
+                screenPadding,
+                Math.Max(screenPadding, ActualHeight - topHeight - screenPadding));
+        }
+        else if (topFitsBelow)
+        {
+            topY = _selectionBounds.Bottom + gap;
+            bottomY = Math.Clamp(
+                _selectionBounds.Bottom - bottomHeight - gap,
+                screenPadding,
+                Math.Max(screenPadding, ActualHeight - bottomHeight - screenPadding));
         }
         else
         {

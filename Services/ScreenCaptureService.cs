@@ -1,9 +1,9 @@
 using System.Drawing;
 using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using DrawingPixelFormat = System.Drawing.Imaging.PixelFormat;
 using Forms = System.Windows.Forms;
 
 namespace Jiyong.Spike.Services;
@@ -19,40 +19,50 @@ public static class ScreenCaptureService
     public static ScreenCaptureResult CaptureVirtualDesktop()
     {
         var bounds = Forms.SystemInformation.VirtualScreen;
-        using var bitmap = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppPArgb);
+        using var bitmap = new Bitmap(bounds.Width, bounds.Height, DrawingPixelFormat.Format32bppArgb);
         using (var graphics = Graphics.FromImage(bitmap))
         {
             graphics.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy);
         }
 
-        // 截图属于无损内存数据，无需先压缩为 PNG 再解码。高分辨率和多屏场景下，
-        // PNG 编解码会占据截图唤起时间的大部分；直接从 GDI 位图创建 WPF 图像可避免这次往返。
-        var bitmapHandle = bitmap.GetHbitmap();
-        BitmapSource source;
+        // 直接从 GDI 位图的像素缓冲区创建 WPF 图像，避免 GetHbitmap 再复制出一份
+        // 与虚拟桌面等大的 GDI 位图。内存紧张或多屏场景下可显著降低瞬时峰值。
+        var bitmapBounds = new Rectangle(0, 0, bitmap.Width, bitmap.Height);
+        var bitmapData = bitmap.LockBits(
+            bitmapBounds,
+            ImageLockMode.ReadOnly,
+            DrawingPixelFormat.Format32bppArgb);
         try
         {
-            source = Imaging.CreateBitmapSourceFromHBitmap(
-                bitmapHandle,
-                IntPtr.Zero,
-                Int32Rect.Empty,
-                BitmapSizeOptions.FromEmptyOptions());
+            if (bitmapData.Stride <= 0)
+            {
+                throw new InvalidOperationException("屏幕像素缓冲区的行跨度无效。");
+            }
+
+            var bufferSize = checked(bitmapData.Stride * bitmapData.Height);
+            var source = BitmapSource.Create(
+                bitmapData.Width,
+                bitmapData.Height,
+                96,
+                96,
+                PixelFormats.Bgra32,
+                null,
+                bitmapData.Scan0,
+                bufferSize,
+                bitmapData.Stride);
             source.Freeze();
+
+            return new ScreenCaptureResult
+            {
+                Image = source,
+                PixelBounds = bounds
+            };
         }
         finally
         {
-            DeleteObject(bitmapHandle);
+            bitmap.UnlockBits(bitmapData);
         }
-
-        return new ScreenCaptureResult
-        {
-            Image = source,
-            PixelBounds = bounds
-        };
     }
-
-    [DllImport("gdi32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool DeleteObject(IntPtr objectHandle);
 
     public static void CopyImageToClipboard(BitmapSource image)
     {
