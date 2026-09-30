@@ -1,7 +1,7 @@
 <Window x:Class="Jiyong.Spike.SelectionOverlay"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:svgc="http://sharpvectors.codeplex.com/svgc/"
+        xmlns:services="clr-namespace:Jiyong.Spike.Services"
         Title="即用区域截图"
         WindowStyle="None"
         ResizeMode="NoResize"
@@ -1386,16 +1386,16 @@
                                 Click="MoveButton_Click"
                                 ToolTip="拖动截图区域">
                             <Grid Width="17" Height="17">
-                                <svgc:SvgViewbox x:Name="MoveDefaultIcon" Source="/Assets/ScreenshotToolbar/move.svg"/>
-                                <svgc:SvgViewbox x:Name="MoveSelectedIcon" Visibility="Collapsed" Source="/Assets/ScreenshotToolbar/selected-move.svg"/>
+                                <Image x:Name="MoveDefaultIcon" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/move.svg}"/>
+                                <Image x:Name="MoveSelectedIcon" Visibility="Collapsed" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/selected-move.svg}"/>
                             </Grid>
                         </Button>
                         <Button CommandParameter="备注" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
-                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/note.svg"/>
+                            <Image Width="17" Height="17" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/note.svg}"/>
                         </Button>
                         <Button CommandParameter="序号" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
                             <Grid Width="17" Height="17">
-                                <svgc:SvgViewbox Width="16" Height="16" Source="/Assets/ScreenshotToolbar/serial-frame.svg"/>
+                                <Image Width="16" Height="16" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/serial-frame.svg}"/>
                                 <TextBlock HorizontalAlignment="Center"
                                            VerticalAlignment="Center"
                                            Text="1"
@@ -1410,8 +1410,8 @@
                                 Click="RectangleButton_Click"
                                 ToolTip="创建矩形标注">
                             <Grid Width="17" Height="17">
-                                <svgc:SvgViewbox x:Name="RectangleDefaultIcon" Source="/Assets/ScreenshotToolbar/rectangle.svg"/>
-                                <svgc:SvgViewbox x:Name="RectangleSelectedIcon" Visibility="Collapsed" Source="/Assets/ScreenshotToolbar/selected-rectangle.svg"/>
+                                <Image x:Name="RectangleDefaultIcon" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/rectangle.svg}"/>
+                                <Image x:Name="RectangleSelectedIcon" Visibility="Collapsed" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/selected-rectangle.svg}"/>
                             </Grid>
                         </Button>
                         <Button x:Name="EllipseButton"
@@ -1420,8 +1420,8 @@
                                 Click="EllipseButton_Click"
                                 ToolTip="创建圆形或椭圆标注">
                             <Grid Width="17" Height="17">
-                                <svgc:SvgViewbox x:Name="EllipseDefaultIcon" Source="/Assets/ScreenshotToolbar/ellipse.svg"/>
-                                <svgc:SvgViewbox x:Name="EllipseSelectedIcon" Visibility="Collapsed" Source="/Assets/ScreenshotToolbar/selected-ellipse.svg"/>
+                                <Image x:Name="EllipseDefaultIcon" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/ellipse.svg}"/>
+                                <Image x:Name="EllipseSelectedIcon" Visibility="Collapsed" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/selected-ellipse.svg}"/>
                             </Grid>
                         </Button>
                         <Button x:Name="ArrowButton"
@@ -1430,8 +1430,8 @@
                                 Click="ArrowButton_Click"
                                 ToolTip="创建单向或双向箭头标注">
                             <Grid Width="17" Height="17">
-                                <svgc:SvgViewbox x:Name="ArrowDefaultIcon" Width="11.1562" Height="11.1562" Source="/Assets/ScreenshotToolbar/arrow-icon.svg"/>
-                                <svgc:SvgViewbox x:Name="ArrowSelectedIcon" Width="11.1562" Height="11.1562" Visibility="Collapsed" Source="/Assets/ScreenshotToolbar/selected-arrow-icon.svg"/>
+                                <Image x:Name="ArrowDefaultIcon" Width="11.1562" Height="11.1562" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/arrow-icon.svg}"/>
+                                <Image x:Name="ArrowSelectedIcon" Width="11.1562" Height="11.1562" Visibility="Collapsed" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/selected-arrow-icon.svg}"/>
                             </Grid>
                         </Button>
                         <Button x:Name="TextButton"
@@ -1440,12 +1440,12 @@
                                 Click="TextButton_Click"
                                 ToolTip="创建多行文案标注">
                             <Grid Width="17" Height="17">
-                                <svgc:SvgViewbox x:Name="TextDefaultIcon" Width="10" Height="11" Source="/Assets/ScreenshotToolbar/text.svg"/>
-                                <svgc:SvgViewbox x:Name="TextSelectedIcon" Width="10" Height="11" Visibility="Collapsed" Source="/Assets/ScreenshotToolbar/selected-text.svg"/>
+                                <Image x:Name="TextDefaultIcon" Width="10" Height="11" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/text.svg}"/>
+                                <Image x:Name="TextSelectedIcon" Width="10" Height="11" Visibility="Collapsed" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/selected-text.svg}"/>
                             </Grid>
                         </Button>
                         <Button CommandParameter="高亮" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
-                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/highlight.svg"/>
+                            <Image Width="17" Height="17" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/highlight.svg}"/>
                         </Button>
                         <Button x:Name="MosaicButton"
                                 CommandParameter="马赛克"
@@ -1453,8 +1453,8 @@
                                 Click="MosaicButton_Click"
                                 ToolTip="框选像素或模糊马赛克区域">
                             <Grid Width="17" Height="17">
-                                <svgc:SvgViewbox x:Name="MosaicDefaultIcon" Source="/Assets/ScreenshotToolbar/mosaic.svg"/>
-                                <svgc:SvgViewbox x:Name="MosaicSelectedIcon" Visibility="Collapsed" Source="/Assets/ScreenshotToolbar/selected-mosaic.svg"/>
+                                <Image x:Name="MosaicDefaultIcon" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/mosaic.svg}"/>
+                                <Image x:Name="MosaicSelectedIcon" Visibility="Collapsed" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/selected-mosaic.svg}"/>
                             </Grid>
                         </Button>
                         <Button x:Name="BrushButton"
@@ -1463,8 +1463,8 @@
                                 Click="BrushButton_Click"
                                 ToolTip="按住鼠标在截图范围内自由绘制">
                             <Grid Width="17" Height="17">
-                                <svgc:SvgViewbox x:Name="BrushDefaultIcon" Source="/Assets/ScreenshotToolbar/brush.svg"/>
-                                <svgc:SvgViewbox x:Name="BrushSelectedIcon" Visibility="Collapsed" Source="/Assets/ScreenshotToolbar/selected-brush.svg"/>
+                                <Image x:Name="BrushDefaultIcon" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/brush.svg}"/>
+                                <Image x:Name="BrushSelectedIcon" Visibility="Collapsed" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/selected-brush.svg}"/>
                             </Grid>
                         </Button>
                         <Button x:Name="WatermarkButton"
@@ -1473,12 +1473,12 @@
                                 Click="WatermarkButton_Click"
                                 ToolTip="设置整张截图的平铺水印">
                             <Grid Width="17" Height="17">
-                                <svgc:SvgViewbox x:Name="WatermarkDefaultIcon" Source="/Assets/ScreenshotToolbar/watermark.svg"/>
-                                <svgc:SvgViewbox x:Name="WatermarkSelectedIcon" Visibility="Collapsed" Source="/Assets/ScreenshotToolbar/selected-watermark.svg"/>
+                                <Image x:Name="WatermarkDefaultIcon" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/watermark.svg}"/>
+                                <Image x:Name="WatermarkSelectedIcon" Visibility="Collapsed" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/selected-watermark.svg}"/>
                             </Grid>
                         </Button>
                         <Button CommandParameter="设置" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
-                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/settings.svg"/>
+                            <Image Width="17" Height="17" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/settings.svg}"/>
                         </Button>
                         <Border Width="1" Height="22" Margin="5,0" VerticalAlignment="Center" Background="#1FFFFFFF"/>
                         <Button x:Name="UndoButton"
@@ -1487,7 +1487,7 @@
                                 IsEnabled="False"
                                 Click="UndoButton_Click"
                                 ToolTip="撤销最近一次标注操作">
-                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/undo.svg"/>
+                            <Image Width="17" Height="17" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/undo.svg}"/>
                         </Button>
                         <Button x:Name="RedoButton"
                                 CommandParameter="重做"
@@ -1495,19 +1495,19 @@
                                 IsEnabled="False"
                                 Click="RedoButton_Click"
                                 ToolTip="重做最近一次已撤销操作">
-                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/redo.svg"/>
+                            <Image Width="17" Height="17" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/redo.svg}"/>
                         </Button>
                         <Button CommandParameter="提取&#x0a;文字" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
-                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/ocr.svg"/>
+                            <Image Width="17" Height="17" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/ocr.svg}"/>
                         </Button>
                         <Button CommandParameter="长截图" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
-                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/longshot.svg"/>
+                            <Image Width="17" Height="17" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/longshot.svg}"/>
                         </Button>
                         <Button CommandParameter="录屏" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
-                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/record.svg"/>
+                            <Image Width="17" Height="17" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/record.svg}"/>
                         </Button>
                         <Button CommandParameter="延迟&#x0a;截图" Style="{StaticResource ScreenshotToolbarButtonStyle}" IsEnabled="False" ToolTip="后续版本支持">
-                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/delay.svg"/>
+                            <Image Width="17" Height="17" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/delay.svg}"/>
                         </Button>
                         <Border Width="1" Height="22" Margin="5,0" VerticalAlignment="Center" Background="#1FFFFFFF"/>
                         <Button x:Name="CloseButton"
@@ -1515,28 +1515,28 @@
                                 Style="{StaticResource ScreenshotToolbarButtonStyle}"
                                 Click="CloseButton_Click"
                                 ToolTip="关闭截图">
-                            <svgc:SvgViewbox Width="10" Height="10" Source="/Assets/ScreenshotToolbar/close.svg"/>
+                            <Image Width="10" Height="10" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/close.svg}"/>
                         </Button>
                         <Button x:Name="PinButton"
                                 CommandParameter="钉图"
                                 Style="{StaticResource ScreenshotToolbarButtonStyle}"
                                 Click="PinButton_Click"
                                 ToolTip="将当前截图钉在桌面">
-                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/pin.svg"/>
+                            <Image Width="17" Height="17" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/pin.svg}"/>
                         </Button>
                         <Button x:Name="CopyButton"
                                 CommandParameter="复制"
                                 Style="{StaticResource ScreenshotToolbarButtonStyle}"
                                 Click="CopyButton_Click"
                                 ToolTip="复制当前截图">
-                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/copy.svg"/>
+                            <Image Width="17" Height="17" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/copy.svg}"/>
                         </Button>
                         <Button x:Name="DownloadButton"
                                 CommandParameter="下载"
                                 Style="{StaticResource ScreenshotToolbarButtonStyle}"
                                 Click="DownloadButton_Click"
                                 ToolTip="保存为 PNG 图片">
-                            <svgc:SvgViewbox Width="17" Height="17" Source="/Assets/ScreenshotToolbar/download.svg"/>
+                            <Image Width="17" Height="17" Source="{services:ScreenshotIcon /Assets/ScreenshotToolbar/download.svg}"/>
                         </Button>
                     </StackPanel>
                 </ScrollViewer>

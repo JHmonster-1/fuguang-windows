@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Windows;
@@ -18,12 +19,16 @@ public static class ScreenCaptureService
 {
     public static ScreenCaptureResult CaptureVirtualDesktop()
     {
+        var timer = Stopwatch.StartNew();
         var bounds = Forms.SystemInformation.VirtualScreen;
         using var bitmap = new Bitmap(bounds.Width, bounds.Height, DrawingPixelFormat.Format32bppArgb);
+        var allocationElapsed = timer.ElapsedMilliseconds;
         using (var graphics = Graphics.FromImage(bitmap))
         {
             graphics.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy);
         }
+
+        var copyElapsed = timer.ElapsedMilliseconds;
 
         // 直接从 GDI 位图的像素缓冲区创建 WPF 图像，避免 GetHbitmap 再复制出一份
         // 与虚拟桌面等大的 GDI 位图。内存紧张或多屏场景下可显著降低瞬时峰值。
@@ -51,6 +56,11 @@ public static class ScreenCaptureService
                 bufferSize,
                 bitmapData.Stride);
             source.Freeze();
+            DiagnosticLog.Write(
+                $"屏幕捕获分段：位图分配 {allocationElapsed} 毫秒，"
+                + $"桌面复制 {copyElapsed - allocationElapsed} 毫秒，"
+                + $"WPF 图像 {timer.ElapsedMilliseconds - copyElapsed} 毫秒；"
+                + $"像素缓冲区 {bufferSize / 1048576.0:0.0} MiB。");
 
             return new ScreenCaptureResult
             {

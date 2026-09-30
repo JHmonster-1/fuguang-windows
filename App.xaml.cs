@@ -31,6 +31,7 @@ public partial class App : System.Windows.Application
         MainWindow = mainWindow;
         mainWindow.Show();
         DiagnosticLog.Write("已调用主窗口 Show。");
+        _ = ScreenshotIconExtension.WarmUpAsync();
         _ = WarmUpEverythingRuntimeAsync();
     }
 

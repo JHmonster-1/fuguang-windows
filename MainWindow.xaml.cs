@@ -450,14 +450,18 @@ public partial class MainWindow : Window
         _isSelectingScreenshot = true;
         _hotkeyService?.UnregisterPanelKeys();
         var screenshotTimer = Stopwatch.StartNew();
+        var wasPanelVisible = IsVisible;
         Hide();
 
         try
         {
             // 只等待 WPF 与桌面合成器真正移除面板，避免固定等待 180 毫秒，
             // 同时防止隐藏动画尚未提交时把面板截进背景。
-            await Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Render);
-            FlushDesktopComposition();
+            if (wasPanelVisible)
+            {
+                await Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Render);
+                await Task.Run(FlushDesktopComposition);
+            }
             var hiddenElapsed = screenshotTimer.ElapsedMilliseconds;
 
             // GDI 截取与 BitmapSource 创建不占用界面线程，避免大屏、多屏时消息循环卡顿。
@@ -496,6 +500,8 @@ public partial class MainWindow : Window
                     + $"位置：{request.ScreenBounds.Left:0},{request.ScreenBounds.Top:0}。");
             };
             overlay.Closed += (_, _) => _isSelectingScreenshot = false;
+            overlay.ContentRendered += (_, _) => DiagnosticLog.Write(
+                $"截图首帧已呈现：从唤起到首帧 {screenshotTimer.ElapsedMilliseconds} 毫秒。");
             overlay.Show();
             overlay.Activate();
             DiagnosticLog.Write(
