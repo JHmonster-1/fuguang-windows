@@ -11,6 +11,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Jiyong.Spike.Models;
 using Jiyong.Spike.Services;
+using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
 namespace Jiyong.Spike;
@@ -40,6 +41,8 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _outsideClickMonitor;
     private HotkeyService? _hotkeyService;
     private Forms.NotifyIcon? _trayIcon;
+    private System.Drawing.Icon? _ownedTrayIcon;
+    private bool _trayIconRefreshQueued;
     private SettingsWindow? _settingsWindow;
     private bool _allowClose;
     private bool _isSelectingScreenshot;
@@ -192,7 +195,12 @@ public partial class MainWindow : Window
         }
 
         _hotkeyService?.Dispose();
+        SystemEvents.DisplaySettingsChanged -= TrayDisplaySettingsChanged;
+        SystemEvents.UserPreferenceChanged -= TrayUserPreferenceChanged;
         _trayIcon?.Dispose();
+        _trayIcon = null;
+        _ownedTrayIcon?.Dispose();
+        _ownedTrayIcon = null;
     }
 
     private void HotkeyService_HotkeyPressed(object? sender, int hotkeyId)
@@ -233,14 +241,63 @@ public partial class MainWindow : Window
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("退出", null, (_, _) => Dispatcher.Invoke(ExitApplication));
 
+        _ownedTrayIcon = LoadBrandTrayIcon();
         _trayIcon = new Forms.NotifyIcon
         {
             Text = "即用技术 Spike",
-            Icon = LoadBrandTrayIcon() ?? SystemIcons.Application,
+            Icon = _ownedTrayIcon ?? SystemIcons.Application,
             Visible = true,
             ContextMenuStrip = menu
         };
         _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(ShowPanel);
+        SystemEvents.DisplaySettingsChanged += TrayDisplaySettingsChanged;
+        SystemEvents.UserPreferenceChanged += TrayUserPreferenceChanged;
+    }
+
+    private void TrayDisplaySettingsChanged(object? sender, EventArgs e) => QueueTrayIconRefresh();
+
+    private void TrayUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e) => QueueTrayIconRefresh();
+
+    private void QueueTrayIconRefresh()
+    {
+        // SystemEvents can arrive on a worker thread. Coalesce refreshes on the UI thread.
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (_trayIcon is null || _trayIconRefreshQueued)
+            {
+                return;
+            }
+            _trayIconRefreshQueued = true;
+            Dispatcher.InvokeAsync(() =>
+            {
+                _trayIconRefreshQueued = false;
+                if (_trayIcon is null)
+                {
+                    return;
+                }
+                var replacement = LoadBrandTrayIcon();
+                if (replacement is null)
+                {
+                    return;
+                }
+                var previous = _ownedTrayIcon;
+                _trayIcon.Icon = replacement;
+                _ownedTrayIcon = replacement;
+                previous?.Dispose();
+            }, DispatcherPriority.ApplicationIdle);
+        });
+    }
+
+    private static int GetTrayIconSize()
+    {
+        var taskbar = FindWindow("Shell_TrayWnd", null);
+        var dpi = taskbar == IntPtr.Zero ? 96u : GetDpiForWindow(taskbar);
+        var size = GetSystemMetricsForDpi(49 /* SM_CXSMICON */, dpi == 0 ? 96u : dpi);
+        return size > 0 ? size : Forms.SystemInformation.SmallIconSize.Width;
     }
 
     private static System.Drawing.Icon? LoadBrandTrayIcon()
@@ -248,17 +305,20 @@ public partial class MainWindow : Window
         try
         {
             var resource = Application.GetResourceStream(
-                new Uri("pack://application:,,,/Assets/Brand/jiyong-logo-64.png"));
+                new Uri("pack://application:,,,/Assets/Brand/jiyong-logo-1024.png"));
             if (resource is null)
             {
                 return null;
             }
 
-            using var source = new Bitmap(resource.Stream);
+            using var resourceStream = resource.Stream;
+            using var source = new Bitmap(resourceStream);
             var visibleBounds = GetVisibleBounds(source);
+            // Rasterize once from the high-resolution source at the taskbar pixel size.
+            var size = GetTrayIconSize();
             using var trayBitmap = new Bitmap(
-                64,
-                64,
+                size,
+                size,
                 System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             using (var graphics = Graphics.FromImage(trayBitmap))
             {
@@ -269,7 +329,7 @@ public partial class MainWindow : Window
                 graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
                 graphics.DrawImage(
                     source,
-                    new System.Drawing.Rectangle(1, 1, 62, 62),
+                    new System.Drawing.Rectangle(0, 0, size, size),
                     visibleBounds,
                     GraphicsUnit.Pixel);
             }
@@ -292,6 +352,15 @@ public partial class MainWindow : Window
         }
     }
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string className, string? windowName);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
     private static System.Drawing.Rectangle GetVisibleBounds(Bitmap bitmap)
     {
         var minimumX = bitmap.Width;
@@ -299,20 +368,32 @@ public partial class MainWindow : Window
         var maximumX = -1;
         var maximumY = -1;
 
-        for (var y = 0; y < bitmap.Height; y++)
+        var data = bitmap.LockBits(
+            new System.Drawing.Rectangle(0, 0, bitmap.Width, bitmap.Height),
+            System.Drawing.Imaging.ImageLockMode.ReadOnly,
+            System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        try
         {
-            for (var x = 0; x < bitmap.Width; x++)
+            var row = new byte[checked(bitmap.Width * 4)];
+            for (var y = 0; y < bitmap.Height; y++)
             {
-                if (bitmap.GetPixel(x, y).A <= 8)
+                Marshal.Copy(IntPtr.Add(data.Scan0, y * data.Stride), row, 0, row.Length);
+                for (var x = 0; x < bitmap.Width; x++)
                 {
-                    continue;
+                    if (row[x * 4 + 3] <= 8)
+                    {
+                        continue;
+                    }
+                    minimumX = Math.Min(minimumX, x);
+                    minimumY = Math.Min(minimumY, y);
+                    maximumX = Math.Max(maximumX, x);
+                    maximumY = Math.Max(maximumY, y);
                 }
-
-                minimumX = Math.Min(minimumX, x);
-                minimumY = Math.Min(minimumY, y);
-                maximumX = Math.Max(maximumX, x);
-                maximumY = Math.Max(maximumY, y);
             }
+        }
+        finally
+        {
+            bitmap.UnlockBits(data);
         }
 
         return maximumX >= minimumX && maximumY >= minimumY
