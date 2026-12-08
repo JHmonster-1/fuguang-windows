@@ -119,6 +119,34 @@ begin
   RaiseException('即用自带的 Everything 仍在运行。请从系统托盘退出即用后，再运行卸载程序。');
 end;
 
+procedure StopRemainingBundledEverything(const Wmi: Variant; const EnginePath: String);
+var
+  Processes, Process: Variant;
+  I, ResultCode: Integer;
+begin
+  // Give the client time to honour -exit before stopping a stuck bundled process.
+  for I := 1 to 8 do
+  begin
+    if not BundledEverythingIsRunning(Wmi, EnginePath) then
+      Exit;
+    Sleep(250);
+  end;
+
+  Processes := Wmi.ExecQuery(
+    'SELECT ExecutablePath, ProcessId FROM Win32_Process WHERE Name = ''Everything.exe''');
+  for I := 0 to Processes.Count - 1 do
+  begin
+    Process := Processes.ItemIndex(I);
+    if not VarIsNull(Process.ExecutablePath) then
+      if CompareText(Process.ExecutablePath, EnginePath) = 0 then
+      begin
+        ResultCode := Process.Terminate(0);
+        Log(Format('停止尚未退出的即用自带 Everything 进程，结果：%d。', [ResultCode]));
+      end;
+  end;
+  WaitForBundledEverything(Wmi, EnginePath);
+end;
+
 procedure WaitForEverythingServiceToStop(const Wmi: Variant);
 var
   Services: Variant;
@@ -173,7 +201,7 @@ begin
     if not Exec(EnginePath, '-exit', EngineDirectory,
        SW_HIDE, ewWaitUntilTerminated, ResultCode) then
       RaiseException('无法关闭即用自带的 Everything 后台。');
-    WaitForBundledEverything(Wmi, EnginePath);
+    StopRemainingBundledEverything(Wmi, EnginePath);
   end;
 
   if OwnsBundledService then
