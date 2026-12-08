@@ -449,64 +449,22 @@ public partial class MainWindow : Window
 
         _isSelectingScreenshot = true;
         _hotkeyService?.UnregisterPanelKeys();
-        var screenshotTimer = Stopwatch.StartNew();
         Hide();
 
         try
         {
-            // 只等待 WPF 与桌面合成器真正移除面板，避免固定等待 180 毫秒，
-            // 同时防止隐藏动画尚未提交时把面板截进背景。
+            // 等待面板从桌面合成结果中移除，避免被 SnipLite 截入背景。
             await Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Render);
             FlushDesktopComposition();
-            var hiddenElapsed = screenshotTimer.ElapsedMilliseconds;
-
-            // GDI 截取与 BitmapSource 创建不占用界面线程，避免大屏、多屏时消息循环卡顿。
-            var desktop = await Task.Run(ScreenCaptureService.CaptureVirtualDesktop);
-            var captureElapsed = screenshotTimer.ElapsedMilliseconds;
-            var overlay = new SelectionOverlay(
-                desktop,
-                _settings.Screenshot.IsRounded,
-                _diagnosticsMode,
-                _settings.Screenshot.AutomaticallyRecognizeQrCode,
-                _settings.Screenshot.AutomaticallyDetectPageElements);
-            overlay.RoundedChanged += isRounded =>
-            {
-                _settings.Screenshot.IsRounded = isRounded;
-                _settingsService.Save(_settings);
-                DiagnosticLog.Write($"截图圆角偏好已保存：{isRounded}。");
-            };
-            overlay.SelectionCompleted += (_, image) =>
-            {
-                try
-                {
-                    ScreenCaptureService.CopyImageToClipboard(image);
-                    _trayIcon?.ShowBalloonTip(1200, "即用", "截图已复制到剪贴板。按钉图快捷键即可固定到桌面。", Forms.ToolTipIcon.Info);
-                }
-                catch (Exception error)
-                {
-                    ShowError(error.Message);
-                }
-            };
-            overlay.PinRequested += (_, request) =>
-            {
-                var pinWindow = new PinWindow(request.Image, request.ScreenBounds, _diagnosticsMode);
-                pinWindow.Show();
-                DiagnosticLog.Write(
-                    $"截图选区已直接钉图，尺寸：{request.Image.PixelWidth}×{request.Image.PixelHeight}，"
-                    + $"位置：{request.ScreenBounds.Left:0},{request.ScreenBounds.Top:0}。");
-            };
-            overlay.Closed += (_, _) => _isSelectingScreenshot = false;
-            overlay.Show();
-            overlay.Activate();
-            DiagnosticLog.Write(
-                $"截图层已显示：面板隐藏 {hiddenElapsed} 毫秒，屏幕捕获 {captureElapsed - hiddenElapsed} 毫秒，"
-                + $"截图层创建与显示 {screenshotTimer.ElapsedMilliseconds - captureElapsed} 毫秒，"
-                + $"总计 {screenshotTimer.ElapsedMilliseconds} 毫秒；画面 {desktop.Image.PixelWidth}×{desktop.Image.PixelHeight}。");
+            await SnipLiteCaptureService.CaptureAsync();
         }
         catch (Exception error)
         {
+            ShowError($"无法开始或完成截图：{error.Message}");
+        }
+        finally
+        {
             _isSelectingScreenshot = false;
-            ShowError($"无法开始截图：{error.Message}");
         }
     }
 

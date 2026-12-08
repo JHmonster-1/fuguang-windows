@@ -43,13 +43,29 @@ if ($LASTEXITCODE -ne 0) {
     throw "即用发布失败，退出代码：$LASTEXITCODE"
 }
 
+$snipLiteDirectory = Join-Path $publishDirectory "SnipLite"
+$snipLiteExecutable = Join-Path $snipLiteDirectory "sniplite.exe"
+$snipLiteUrl = "https://github.com/MrTangLuyao/sniplite/releases/download/v1.7.2/sniplite_1.7.2_portable_x64.exe"
+$snipLiteSha256 = "05A9367D36F43863AB9B3A7BAC26042D329009CDCC16A6C3A29E73B6B50163DA"
+
+Write-Host "正在准备 SnipLite 截图组件……"
+New-Item -ItemType Directory -Path $snipLiteDirectory -Force | Out-Null
+Invoke-WebRequest -Uri $snipLiteUrl -OutFile $snipLiteExecutable -UseBasicParsing
+if ((Get-FileHash -LiteralPath $snipLiteExecutable -Algorithm SHA256).Hash -ne $snipLiteSha256) {
+    Remove-Item -LiteralPath $snipLiteExecutable -Force
+    throw "SnipLite 下载文件的 SHA256 校验失败。"
+}
+$licenseDirectory = Join-Path $publishDirectory "ThirdPartyLicenses"
+New-Item -ItemType Directory -Path $licenseDirectory -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $projectRoot "ThirdPartyLicenses\SnipLite-License.txt") -Destination $licenseDirectory
+
 Write-Host "正在生成 Windows 安装包……"
 & $compiler $installerScript
 if ($LASTEXITCODE -ne 0) {
     throw "安装包编译失败，退出代码：$LASTEXITCODE"
 }
 
-$output = Join-Path $projectRoot "artifacts\installer\即用-安装程序-V1.0.3.exe"
+$output = Join-Path $projectRoot "artifacts\installer\即用-安装程序-V1.0.4.exe"
 if (-not (Test-Path -LiteralPath $output)) {
     throw "安装包编译结束，但未找到预期文件：$output"
 }
