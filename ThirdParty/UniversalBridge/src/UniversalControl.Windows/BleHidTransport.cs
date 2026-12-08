@@ -310,6 +310,10 @@ public sealed class BleHidTransport : IHidTransport, IAsyncDisposable
 
     public int ReportIntervalMs(string id)
     {
+        // Connection interval telemetry was introduced in Windows 11.
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+            return 8;
+
         try
         {
             if (_devices.TryGetValue(id, out var device))
