@@ -306,6 +306,9 @@
                     <Button x:Name="EverythingTabButton" Width="96"
                             Style="{StaticResource SettingsTabButtonStyle}" Content="文件搜索"
                             Click="EverythingTabButton_Click"/>
+                    <Button x:Name="IpadTabButton" Width="92"
+                            Style="{StaticResource SettingsTabButtonStyle}" Content="iPad 键鼠"
+                            Click="IpadTabButton_Click"/>
                 </StackPanel>
                 <Border VerticalAlignment="Bottom" Height="1" Background="#14FFFFFF"/>
             </Grid>
@@ -587,6 +590,68 @@
                                    Foreground="{StaticResource SettingsSecondaryBrush}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </StackPanel>
+                <ScrollViewer x:Name="IpadSettingsPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,0,12,18">
+                        <TextBlock Text="用 Windows 键鼠控制 iPad" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="{StaticResource SettingsPrimaryBrush}"/>
+                        <TextBlock Margin="0,6,0,12" TextWrapping="Wrap"
+                                   Foreground="{StaticResource SettingsSecondaryBrush}" FontSize="12"
+                                   Text="开始连接后，在 iPad 的「设置 → 蓝牙」中配对这台电脑，再在下方选择 iPad。"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="IpadCheckButton" Style="{StaticResource BackButtonStyle}"
+                                    Content="检查蓝牙" Click="CheckIpadAdapter_Click"/>
+                            <Button x:Name="IpadStartButton" Margin="8,0,0,0" Style="{StaticResource BackButtonStyle}"
+                                    Content="开始连接" Click="StartIpadInput_Click"/>
+                            <Button x:Name="IpadStopButton" Margin="8,0,0,0" Style="{StaticResource BackButtonStyle}"
+                                    Content="停止连接" Click="StopIpadInput_Click"/>
+                        </StackPanel>
+                        <TextBlock x:Name="IpadConnectionStatus" Margin="0,10,0,10" TextWrapping="Wrap"
+                                   Foreground="{StaticResource SettingsSecondaryBrush}" FontSize="12"/>
+                        <Grid Margin="0,4,0,0">
+                            <TextBlock Text="选择 iPad" Foreground="{StaticResource SettingsPrimaryBrush}"
+                                       VerticalAlignment="Center"/>
+                            <ComboBox x:Name="IpadPeers" Width="360" Height="30" HorizontalAlignment="Right"
+                                      Style="{StaticResource SettingsChoiceStyle}" SelectedValuePath="Id"
+                                      SelectionChanged="IpadPeer_Changed"/>
+                        </Grid>
+                        <Button x:Name="IpadSwitchButton" HorizontalAlignment="Right" Margin="0,8,0,0"
+                                Style="{StaticResource BackButtonStyle}" Content="切换到 iPad"
+                                Click="SwitchIpadInput_Click"/>
+                        <TextBlock x:Name="IpadHotkeyHelp" Margin="0,8,0,0" TextWrapping="Wrap" FontSize="12"
+                                   Foreground="{StaticResource SettingsSecondaryBrush}"
+                                   Text="Ctrl+Alt+I 切到 iPad，Ctrl+Alt+Q 返回 Windows。连按三次 Esc 可紧急返回。"/>
+                        <Border Height="1" Margin="0,14,0,10" Background="#14FFFFFF"/>
+                        <Grid Height="34">
+                            <TextBlock Text="从屏幕边缘切换" VerticalAlignment="Center"
+                                       Foreground="{StaticResource SettingsPrimaryBrush}"/>
+                            <ToggleButton x:Name="IpadEdgeEnabled" Style="{StaticResource SettingsToggleStyle}"
+                                          HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid Height="34">
+                            <TextBlock Text="iPad 相对位置" VerticalAlignment="Center"
+                                       Foreground="{StaticResource SettingsPrimaryBrush}"/>
+                            <ComboBox x:Name="IpadEdge" Width="164" Height="28" HorizontalAlignment="Right"
+                                      Style="{StaticResource SettingsChoiceStyle}" SelectedValuePath="Tag">
+                                <ComboBoxItem Tag="Right" Content="右侧"/>
+                                <ComboBoxItem Tag="Left" Content="左侧"/>
+                                <ComboBoxItem Tag="Top" Content="上方"/>
+                                <ComboBoxItem Tag="Bottom" Content="下方"/>
+                            </ComboBox>
+                        </Grid>
+                        <Grid Height="34">
+                            <TextBlock Text="鼠标灵敏度" VerticalAlignment="Center"
+                                       Foreground="{StaticResource SettingsPrimaryBrush}"/>
+                            <Slider x:Name="IpadSensitivity" Minimum="0.02" Maximum="4" Value="1"
+                                    Width="164" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button x:Name="IpadSaveButton" Style="{StaticResource BackButtonStyle}"
+                                    Content="保存键鼠设置" Click="SaveIpadInput_Click"/>
+                            <TextBlock x:Name="IpadSettingsStatus" Margin="8,0,0,0" TextWrapping="Wrap"
+                                       Foreground="{StaticResource SettingsSecondaryBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
         </Grid>
     </Border>

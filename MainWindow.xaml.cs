@@ -33,6 +33,8 @@ public partial class MainWindow : Window
         "Z", "X", "C", "V", "B", "N", "M"
     ];
 
+    private IpadInputService? _ipadInput;
+    private bool _exiting;
     private readonly BaiduImageTranslationService _imageTranslationService = new();
     private readonly SettingsService _settingsService = new();
     private readonly EverythingSearchService _everythingSearchService = new();
@@ -233,8 +235,12 @@ public partial class MainWindow : Window
         menu.Items.Add("截图翻译", null, (_, _) => Dispatcher.InvokeAsync(() => BeginScreenshotAsync(translate: true)));
         menu.Items.Add("钉住剪贴板", null, (_, _) => Dispatcher.Invoke(PinClipboardContent));
         menu.Items.Add("回到桌面", null, (_, _) => Dispatcher.InvokeAsync(ShowDesktopAsync));
+        if (IpadInputService.IsSupported)
+        {
+            menu.Items.Add("iPad 键鼠", null, (_, _) => Dispatcher.Invoke(() => OpenSettings(ipad: true)));
+        }
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("退出", null, (_, _) => Dispatcher.Invoke(ExitApplication));
+        menu.Items.Add("退出", null, (_, _) => Dispatcher.InvokeAsync(ExitApplicationAsync));
 
         _trayIcon = new Forms.NotifyIcon
         {
@@ -2166,13 +2172,17 @@ public partial class MainWindow : Window
 
     private void SettingsButton_Click(object sender, RoutedEventArgs e) => OpenSettings();
 
-    private void OpenSettings(bool screenshot = false)
+    private void OpenSettings(bool screenshot = false, bool ipad = false)
     {
         if (_settingsWindow is not null)
         {
             if (screenshot)
             {
                 _settingsWindow.ShowScreenshotSettings();
+            }
+            if (ipad)
+            {
+                _settingsWindow.ShowIpadSettings();
             }
             _settingsWindow.Activate();
             return;
@@ -2183,7 +2193,8 @@ public partial class MainWindow : Window
         _outsideClickMonitor.Stop();
         Hide();
 
-        _settingsWindow = new SettingsWindow(_settings, _settingsService, _diagnosticsMode);
+        _ipadInput ??= new IpadInputService(Dispatcher);
+        _settingsWindow = new SettingsWindow(_settings, _settingsService, _ipadInput, _diagnosticsMode);
         _settingsWindow.Closed += (_, _) =>
         {
             _settingsWindow = null;
@@ -2199,6 +2210,10 @@ public partial class MainWindow : Window
         if (screenshot)
         {
             _settingsWindow.ShowScreenshotSettings();
+        }
+        if (ipad)
+        {
+            _settingsWindow.ShowIpadSettings();
         }
         _settingsWindow.Show();
         _settingsWindow.Activate();
@@ -2277,11 +2292,26 @@ public partial class MainWindow : Window
         return false;
     }
 
-    private void ExitApplication()
+    private async Task ExitApplicationAsync()
     {
-        _allowClose = true;
-        Close();
-        Application.Current.Shutdown();
+        if (_exiting)
+        {
+            return;
+        }
+        _exiting = true;
+        try
+        {
+            if (_ipadInput is not null)
+            {
+                await _ipadInput.DisposeAsync();
+            }
+        }
+        finally
+        {
+            _allowClose = true;
+            Close();
+            Application.Current.Shutdown();
+        }
     }
 
     private static void ShowError(string message)

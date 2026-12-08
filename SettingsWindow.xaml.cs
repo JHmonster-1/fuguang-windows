@@ -12,13 +12,18 @@ public partial class SettingsWindow : Window
 {
     private readonly AppSettings _settings;
     private readonly SettingsService _settingsService;
+    private readonly IpadInputService _ipadInput;
+    private UniversalControl.App.BridgeController? _displayedIpad;
+    private bool _updatingIpad, _ipadBusy, _settingsClosed;
+    private string? _ipadError;
     private readonly BaiduImageTranslationService _imageTranslationService = new();
     private bool _isReady;
     private bool _isRevertingStartupToggle;
 
-    public SettingsWindow(
+    internal SettingsWindow(
         AppSettings settings,
         SettingsService settingsService,
+        IpadInputService ipadInput,
         bool diagnosticsMode = false)
     {
         InitializeComponent();
@@ -28,6 +33,14 @@ public partial class SettingsWindow : Window
         }
         _settings = settings;
         _settingsService = settingsService;
+        _ipadInput = ipadInput;
+        _ipadInput.Changed += IpadStateChanged;
+        Closed += (_, _) =>
+        {
+            _settingsClosed = true;
+            _ipadInput.Changed -= IpadStateChanged;
+        };
+        RefreshIpadSettings();
 
         var startupEnabled = StartupService.IsEnabled();
         if (_settings.General.StartWithWindows != startupEnabled)
@@ -53,11 +66,17 @@ public partial class SettingsWindow : Window
 
     private void EverythingTabButton_Click(object sender, RoutedEventArgs e) => SelectTab(EverythingTabButton);
 
+    private void IpadTabButton_Click(object sender, RoutedEventArgs e) => ShowIpadSettings();
+
+    internal void ShowIpadSettings() => SelectTab(IpadTabButton);
+
     private void SelectTab(Button active)
     {
         GeneralSettingsPanel.Visibility = active == GeneralTabButton ? Visibility.Visible : Visibility.Collapsed;
         ScreenshotSettingsPanel.Visibility = active == ScreenshotTabButton ? Visibility.Visible : Visibility.Collapsed;
         EverythingSettingsPanel.Visibility = active == EverythingTabButton ? Visibility.Visible : Visibility.Collapsed;
+        IpadSettingsPanel.Visibility = active == IpadTabButton ? Visibility.Visible : Visibility.Collapsed;
+        IpadTabButton.Tag = active == IpadTabButton ? "Active" : null;
         GeneralTabButton.Tag = active == GeneralTabButton ? "Active" : null;
         ScreenshotTabButton.Tag = active == ScreenshotTabButton ? "Active" : null;
         EverythingTabButton.Tag = active == EverythingTabButton ? "Active" : null;
@@ -188,6 +207,136 @@ public partial class SettingsWindow : Window
             DiagnosticLog.Write($"保存文件搜索设置失败：{error.GetType().Name}。");
             EverythingSettingsStatus.Text = "无法保存搜索设置，请重试。";
         }
+    }
+
+    private void IpadStateChanged()
+    {
+        if (!_settingsClosed && !Dispatcher.HasShutdownStarted)
+        {
+            Dispatcher.BeginInvoke(RefreshIpadSettings);
+        }
+    }
+
+    private void RefreshIpadSettings()
+    {
+        if (_settingsClosed)
+        {
+            return;
+        }
+
+        var controller = _ipadInput.Controller;
+        var supported = IpadInputService.IsSupported;
+        var busy = _ipadBusy || controller?.Busy == true;
+        var peers = controller?.Transport.Peers() ?? [];
+        var selected = peers.FirstOrDefault(peer => peer.Id == controller?.SelectedPeerId);
+        var remote = controller?.Router.IsRemote == true;
+
+        _updatingIpad = true;
+        try
+        {
+            if (IpadPeers.ItemsSource is not IEnumerable<UniversalControl.Windows.PeerInfo> shown
+                || !shown.SequenceEqual(peers))
+            {
+                IpadPeers.ItemsSource = peers;
+            }
+            IpadPeers.SelectedValue = selected?.Id;
+            if (_displayedIpad != controller)
+            {
+                _displayedIpad = controller;
+                IpadEdgeEnabled.IsChecked = controller?.Settings.AutoSwitch == true;
+                IpadEdge.SelectedValue = controller?.Settings.Edge.ToString() ?? "Right";
+                IpadSensitivity.Value = controller?.Settings.MouseSensitivity ?? 1;
+            }
+        }
+        finally
+        {
+            _updatingIpad = false;
+        }
+
+        IpadCheckButton.IsEnabled = supported && !busy;
+        IpadStartButton.IsEnabled = supported && !busy && controller is null;
+        IpadStopButton.IsEnabled = supported && !busy && controller is not null;
+        IpadPeers.IsEnabled = !busy && peers.Count > 0;
+        IpadSwitchButton.IsEnabled = !busy && (remote || selected?.Ready == true);
+        IpadSwitchButton.Content = remote ? "返回 Windows" : "切换到 iPad";
+        IpadSaveButton.IsEnabled = supported && !busy && controller is not null;
+        IpadEdgeEnabled.IsEnabled = IpadSaveButton.IsEnabled;
+        IpadEdge.IsEnabled = IpadSaveButton.IsEnabled;
+        IpadSensitivity.IsEnabled = IpadSaveButton.IsEnabled;
+        IpadConnectionStatus.Text = !supported ? "此功能需要 Windows 11 x64 和支持 BLE Peripheral 的蓝牙适配器。"
+            : _ipadError ?? (controller is null ? "连接已停止。" : controller.Message);
+        if (controller is not null)
+        {
+            IpadHotkeyHelp.Text = $"{controller.ActivationShortcut}  ·  {controller.ReturnShortcutText}";
+        }
+    }
+
+    private async Task RunIpadActionAsync(Func<Task> operation)
+    {
+        if (_ipadBusy)
+        {
+            return;
+        }
+
+        _ipadBusy = true;
+        _ipadError = null;
+        RefreshIpadSettings();
+        try
+        {
+            await operation();
+        }
+        catch (Exception error)
+        {
+            DiagnosticLog.Write($"iPad 键鼠操作失败：{error.GetType().Name}。");
+            _ipadError = error.Message;
+        }
+        finally
+        {
+            _ipadBusy = false;
+            RefreshIpadSettings();
+        }
+    }
+
+    private async void CheckIpadAdapter_Click(object sender, RoutedEventArgs e) =>
+        await RunIpadActionAsync(async () => _ipadError = await _ipadInput.CheckAdapterAsync());
+
+    private async void StartIpadInput_Click(object sender, RoutedEventArgs e) =>
+        await RunIpadActionAsync(_ipadInput.StartAsync);
+
+    private async void StopIpadInput_Click(object sender, RoutedEventArgs e) =>
+        await RunIpadActionAsync(_ipadInput.StopAsync);
+
+    private async void SwitchIpadInput_Click(object sender, RoutedEventArgs e) =>
+        await RunIpadActionAsync(_ipadInput.SwitchAsync);
+
+    private void IpadPeer_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isReady && !_updatingIpad)
+        {
+            _ipadError = null;
+            _ipadInput.SelectPeer(IpadPeers.SelectedValue as string);
+        }
+    }
+
+    private async void SaveIpadInput_Click(object sender, RoutedEventArgs e)
+    {
+        await RunIpadActionAsync(() =>
+        {
+            if (_ipadInput.Controller is { } controller)
+            {
+                var edge = Enum.TryParse<UniversalControl.Core.ScreenEdge>(IpadEdge.SelectedValue as string, out var chosen)
+                    ? chosen : UniversalControl.Core.ScreenEdge.Right;
+                controller.Save(controller.Settings with
+                {
+                    AutoSwitch = IpadEdgeEnabled.IsChecked == true,
+                    Edge = edge,
+                    MouseSensitivity = IpadSensitivity.Value
+                });
+                IpadSettingsStatus.Text = "键鼠设置已保存。";
+            }
+
+            return Task.CompletedTask;
+        });
     }
 
     private void StartWithWindowsToggle_Changed(object sender, RoutedEventArgs e)
