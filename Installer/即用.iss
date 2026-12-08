@@ -1,5 +1,5 @@
 #define AppName "即用"
-#define AppVersion "1.0.5"
+#define AppVersion "1.0.6"
 #define AppExeName "Jiyong.Spike.exe"
 
 [Setup]
@@ -52,10 +52,6 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "启动{#AppName}"; Flags: nowait postinstall skipifsilent
 
-[UninstallRun]
-Filename: "{app}\Everything\Everything.exe"; Parameters: "-exit"; Flags: runhidden waituntilterminated; RunOnceId: "StopJiyongEverythingRuntime"; Check: ManagedEverythingRuntimeWasStarted
-Filename: "{app}\Everything\Everything.exe"; Parameters: "-uninstall-service"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveJiyongEverythingService"; Check: JiyongOwnsEverythingService
-
 [UninstallDelete]
 Type: filesandordirs; Name: "{commonappdata}\JiyongSpike\Everything"
 
@@ -88,10 +84,92 @@ begin
     OwnedValue) and (OwnedValue = 1);
 end;
 
-function ManagedEverythingRuntimeWasStarted: Boolean;
+function BundledEverythingIsRunning(const Wmi: Variant;
+  const EnginePath: String; const ServiceOnly: Boolean): Boolean;
+var
+  Processes, Process: Variant;
+  I: Integer;
 begin
-  Result := FileExists(
-    ExpandConstant('{commonappdata}\JiyongSpike\Everything\managed-runtime.marker'));
+  Result := False;
+  Processes := Wmi.ExecQuery(
+    'SELECT ExecutablePath, SessionId FROM Win32_Process WHERE Name = ''Everything.exe''');
+  for I := 0 to Processes.Count - 1 do
+  begin
+    Process := Processes.ItemIndex(I);
+    if not VarIsNull(Process.ExecutablePath) then
+      if CompareText(Process.ExecutablePath, EnginePath) = 0 then
+        if (not ServiceOnly) or (Process.SessionId = 0) then
+        begin
+          Result := True;
+          Exit;
+        end;
+  end;
+end;
+
+procedure WaitForBundledEverything(const Wmi: Variant;
+  const EnginePath: String; const ServiceOnly: Boolean);
+var
+  I: Integer;
+begin
+  for I := 1 to 40 do
+  begin
+    if not BundledEverythingIsRunning(Wmi, EnginePath, ServiceOnly) then
+      Exit;
+    Sleep(250);
+  end;
+  RaiseException('即用自带的 Everything 仍在运行。请从系统托盘退出即用后，再运行卸载程序。');
+end;
+
+procedure StopBundledEverything;
+var
+  Wmi, Locator: Variant;
+  EnginePath, EngineDirectory, ServiceImage: String;
+  ResultCode: Integer;
+  OwnsBundledService: Boolean;
+begin
+  EnginePath := ExpandConstant('{app}\Everything\Everything.exe');
+  if not FileExists(EnginePath) then
+    Exit;
+  EngineDirectory := ExtractFileDir(EnginePath);
+  Locator := CreateOleObject('WbemScripting.SWbemLocator');
+  Wmi := Locator.ConnectServer('.', 'root\CIMV2');
+
+  OwnsBundledService := False;
+  if JiyongOwnsEverythingService then
+    if RegQueryStringValue(HKLM, 'SYSTEM\CurrentControlSet\Services\Everything',
+       'ImagePath', ServiceImage) then
+    begin
+      ServiceImage := Lowercase(Trim(ServiceImage)) + ' ';
+      OwnsBundledService := (Pos(Lowercase('"' + EnginePath + '" '), ServiceImage) = 1)
+        or (Pos(Lowercase(EnginePath + ' '), ServiceImage) = 1);
+    end;
+
+  if OwnsBundledService then
+  begin
+    if not Exec(ExpandConstant('{sys}\sc.exe'), 'stop "Everything"', '',
+       SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+      RaiseException('无法停止即用自带的 Everything 服务。');
+    Log(Format('已请求停止即用自带的 Everything 服务，退出代码：%d。', [ResultCode]));
+    WaitForBundledEverything(Wmi, EnginePath, True);
+  end;
+
+  if BundledEverythingIsRunning(Wmi, EnginePath, False) then
+  begin
+    if not Exec(EnginePath, '-exit', EngineDirectory,
+       SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+      RaiseException('无法关闭即用自带的 Everything 后台。');
+    WaitForBundledEverything(Wmi, EnginePath, False);
+  end;
+
+  if OwnsBundledService then
+  begin
+    if not Exec(EnginePath, '-uninstall-service', EngineDirectory,
+       SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+      RaiseException('无法卸载即用自带的 Everything 服务。');
+    if EverythingServiceExists then
+      RaiseException('即用自带的 Everything 服务尚未移除，请关闭服务管理窗口后重试。');
+  end;
+  WaitForBundledEverything(Wmi, EnginePath, False);
 end;
 
 procedure InstallManagedEverythingService;
@@ -152,6 +230,8 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  if CurUninstallStep = usUninstall then
+    StopBundledEverything;
   if CurUninstallStep = usPostUninstall then
   begin
     RegDeleteValue(HKLM, JiyongRegistryKey, ManagedServiceValueName);

@@ -12,7 +12,7 @@
 3. 构建完成后，可分发安装包位于：
 
 ```text
-artifacts\installer\即用-安装程序-V1.0.5.exe
+artifacts\installer\即用-安装程序-V1.0.6.exe
 ```
 
 安装包为 Windows x64 自包含版本，目标用户无需单独安装 .NET、Everything 或 SnipLite。构建脚本会从官方发布页下载 SnipLite 1.7.2 x64 便携版和 `ocr-2` 模块，校验后随安装包分发。OCR 模型、运行库和上游许可文件位于 `SnipLite\ocr`。安装向导支持选择安装位置、创建开始菜单快捷方式、可选创建桌面快捷方式、安装完成后启动及从 Windows 应用列表卸载。
