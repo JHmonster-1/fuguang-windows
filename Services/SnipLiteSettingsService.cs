@@ -79,7 +79,7 @@ internal static class SnipLiteSettingsService
 
     internal static async Task ReloadRunningAsync()
     {
-        var window = FindWindow("sniplite.daemon", null);
+        var window = FindWindow("jiyong.sniplite.daemon", null);
         if (window == IntPtr.Zero)
         {
             return;

@@ -1,6 +1,6 @@
 # 即用 Windows 技术 Spike
 
-这是“即用”V1.0.8 邀请测试版本，用于验证：
+这是“即用”V1.0.9 邀请测试版本，用于验证：
 
 - 全局快捷键唤起即用面板
 - 重复按下“当前修饰键 + Space”可隐藏已经打开的即用面板
@@ -32,7 +32,7 @@
 - 将应用绑定到任意键位，展示应用自身 Logo，并通过面板单键或全局组合快捷键启动
 - 通过中文安装向导选择安装位置、开始菜单和桌面快捷方式，并完成标准卸载
 
-> 当前版本为 `V1.0.8`。项目已于 2026-08-12 正式更名为“即用”；本地程序集、命名空间和数据目录同步改为 `Jiyong.Spike` / `JiyongSpike`，首次启动会自动迁移旧版配置。面板与系统托盘使用 Figma“即用主 Logo｜深色”品牌图形，托盘版本会裁切透明安全区以适配 Windows 小尺寸显示。
+> 当前版本为 `V1.0.9`。项目已于 2026-08-12 正式更名为“即用”；本地程序集、命名空间和数据目录同步改为 `Jiyong.Spike` / `JiyongSpike`，首次启动会自动迁移旧版配置。面板与系统托盘使用 Figma“即用主 Logo｜深色”品牌图形，托盘版本会裁切透明安全区以适配 Windows 小尺寸显示。
 
 ## 构建
 
@@ -44,17 +44,17 @@ dotnet build .\Jiyong.Spike.csproj
 
 V1.0.6 修复了卸载时自带 Everything 延迟退出而阻塞重装的问题。卸载程序会在删除文件前等待自带进程退出。
 
-安装 Inno Setup 6 后运行：
+安装 Inno Setup 6、Git 和 MinGW-w64 x64（例如 w64devkit，需加入 PATH）后运行：
 
 ```powershell
 .\Installer\build-installer.ps1
 ```
 
-脚本会发布 Windows x64 自包含版本，从官方 GitHub Release 下载并校验 SnipLite 1.7.2 x64 便携版与离线 OCR 模块，并生成 `artifacts\installer\即用-安装程序-V1.0.8.exe`。安装向导支持选择安装位置、开始菜单快捷方式、可选桌面快捷方式、安装完成后启动和标准卸载。安装包同时携带 Everything 本地搜索引擎；用户不会获得独立 Everything 应用入口。
+脚本会发布 Windows x64 自包含版本，从固定的 SnipLite 1.7.2 源码构建带翻译入口的 x64 便携版，并下载、校验离线 OCR 模块，并生成 `artifacts\installer\即用-安装程序-V1.0.9.exe`。安装向导支持选择安装位置、开始菜单快捷方式、可选桌面快捷方式、安装完成后启动和标准卸载。安装包同时携带 Everything 本地搜索引擎；用户不会获得独立 Everything 应用入口。
 
 ## 运行
 
-使用已安装的即用时，SnipLite 已随安装包部署。直接从源码调试截图时，请先构建项目，然后将 [SnipLite 1.7.2 标准便携版](https://github.com/MrTangLuyao/sniplite/releases/tag/v1.7.2) 放到生成的 `Jiyong.Spike.exe` 旁的 `SnipLite` 子目录，命名为 `sniplite.exe`。然后将 [官方 OCR 模块压缩包](https://github.com/MrTangLuyao/sniplite/releases/tag/ocr-2) 解压到同一个 `SnipLite` 目录，使 `ocr` 文件夹位于 `sniplite.exe` 旁边。
+使用已安装的即用时，SnipLite 已随安装包部署。从源码调试时，将安装构建输出 `artifacts\publish\win-x64\SnipLite` 复制到调试程序旁；其中的 SnipLite 已应用工具栏补丁并包含离线 OCR 模块。
 
 ```powershell
 dotnet run --project .\Jiyong.Spike.csproj
@@ -108,7 +108,7 @@ Everything 的受管配置、索引数据库和运行标记保存在：
 
 ## 截图翻译
 
-在「设置 → 截图」填写百度图片翻译的 APP ID 和密钥，之前保存的凭据可以继续使用。从托盘启动「截图翻译」，也可以在面板的工具列表里给它绑定快捷键。用 SnipLite 框选后按 `Enter` 提交，选区会发送至百度并翻译为简体中文。译文图可以复制、保存或钉在桌面。普通截图与离线 OCR 无需联网。
+在「设置 → 截图」填写百度图片翻译的 APP ID 和密钥，之前保存的凭据可以继续使用。普通截图框选后，点击 SnipLite 工具栏上 OCR 与钉图之间的「翻译选区」图标。也可以从托盘或已绑定快捷键启动「截图翻译」，框选后按 `Enter` 提交。选区会发送至百度并翻译为简体中文。译文图可以复制、保存或钉在桌面。普通截图与离线 OCR 无需联网。
 
 ## V1.0.3 原截图层与其他功能的历史验证记录
 

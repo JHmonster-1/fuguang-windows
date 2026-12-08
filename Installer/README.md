@@ -2,7 +2,7 @@
 
 ## 构建方式
 
-1. 安装 .NET 10 SDK 与 Inno Setup 6。
+1. 安装 .NET 10 SDK、Inno Setup 6、Git 和 MinGW-w64 x64。将 `gcc` 与 `windres` 加入 PATH。
 2. 在项目根目录运行：
 
 ```powershell
@@ -12,10 +12,10 @@
 3. 构建完成后，可分发安装包位于：
 
 ```text
-artifacts\installer\即用-安装程序-V1.0.8.exe
+artifacts\installer\即用-安装程序-V1.0.9.exe
 ```
 
-安装包为 Windows x64 自包含版本，目标用户无需单独安装 .NET、Everything 或 SnipLite。构建脚本会从官方发布页下载 SnipLite 1.7.2 x64 便携版和 `ocr-2` 模块，校验后随安装包分发。OCR 模型、运行库和上游许可文件位于 `SnipLite\ocr`。安装向导支持选择安装位置、创建开始菜单快捷方式、可选创建桌面快捷方式、安装完成后启动及从 Windows 应用列表卸载。
+安装包为 Windows x64 自包含版本，目标用户无需单独安装 .NET、Everything 或 SnipLite。构建脚本会基于固定的 SnipLite 1.7.2 源码应用即用的工具栏补丁，同时下载并校验官方 `ocr-2` 模块。OCR 模型、运行库和上游许可文件位于 `SnipLite\ocr`。安装向导支持选择安装位置、创建开始菜单快捷方式、可选创建桌面快捷方式、安装完成后启动及从 Windows 应用列表卸载。
 
 安装包内置 Everything `1.4.1.1032 x64` 普通稳定版作为本地搜索引擎：
 

@@ -8,7 +8,7 @@ internal static class SnipLiteCaptureService
     // SnipLite CLI exit code for a capture that ended without producing a result.
     private const int CaptureCancelledExitCode = 6;
 
-    public static async Task<bool> CaptureAsync(string? outputPath = null)
+    private static async Task<bool> CaptureAsync(string outputPath, bool translateOnConfirm)
     {
         var executable = SnipLiteSettingsService.EnginePath;
         if (!File.Exists(executable))
@@ -25,10 +25,12 @@ internal static class SnipLiteCaptureService
         startInfo.ArgumentList.Add("capture");
         startInfo.ArgumentList.Add("--once");
         startInfo.ArgumentList.Add("--wait");
-        if (outputPath is not null)
+        startInfo.ArgumentList.Add("--out");
+        startInfo.ArgumentList.Add(outputPath);
+        if (!translateOnConfirm)
         {
-            startInfo.ArgumentList.Add("--out");
-            startInfo.ArgumentList.Add(outputPath);
+            // In ordinary capture, the native toolbar alone can write to this translation destination.
+            startInfo.ArgumentList.Add("--jiyong-translate");
         }
 
         using var process = Process.Start(startInfo)
@@ -43,13 +45,13 @@ internal static class SnipLiteCaptureService
         return process.ExitCode == 0;
     }
 
-    public static async Task<BitmapSource?> CaptureImageAsync()
+    public static async Task<BitmapSource?> CaptureImageAsync(bool translateOnConfirm)
     {
         var temporaryDirectory = Directory.CreateTempSubdirectory("jiyong-translation-");
         var outputPath = Path.Combine(temporaryDirectory.FullName, "capture.png");
         try
         {
-            if (!await CaptureAsync(outputPath) || !File.Exists(outputPath))
+            if (!await CaptureAsync(outputPath, translateOnConfirm) || !File.Exists(outputPath))
             {
                 return null;
             }

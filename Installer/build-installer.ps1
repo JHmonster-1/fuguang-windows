@@ -45,16 +45,40 @@ if ($LASTEXITCODE -ne 0) {
 
 $snipLiteDirectory = Join-Path $publishDirectory "SnipLite"
 $snipLiteExecutable = Join-Path $snipLiteDirectory "sniplite.exe"
-$snipLiteUrl = "https://github.com/MrTangLuyao/sniplite/releases/download/v1.7.2/sniplite_1.7.2_portable_x64.exe"
-$snipLiteSha256 = "05A9367D36F43863AB9B3A7BAC26042D329009CDCC16A6C3A29E73B6B50163DA"
-
-Write-Host "正在准备 SnipLite 截图组件……"
-New-Item -ItemType Directory -Path $snipLiteDirectory -Force | Out-Null
-Invoke-WebRequest -Uri $snipLiteUrl -OutFile $snipLiteExecutable -UseBasicParsing
-if ((Get-FileHash -LiteralPath $snipLiteExecutable -Algorithm SHA256).Hash -ne $snipLiteSha256) {
-    Remove-Item -LiteralPath $snipLiteExecutable -Force
-    throw "SnipLite 下载文件的 SHA256 校验失败。"
+$snipLiteSource = "4b8df10eac560ec0412b656c16f7f1eee59bd675"
+$snipLitePatch = Join-Path $projectRoot "ThirdParty\SnipLite\jiyong-toolbar.patch"
+if (-not (Get-Command gcc -ErrorAction SilentlyContinue) -or -not (Get-Command windres -ErrorAction SilentlyContinue)) {
+    throw "请把 MinGW-w64 x64 的 gcc 和 windres 加入 PATH。"
 }
+
+Write-Host "正在构建带翻译工具栏的 SnipLite……"
+$sourceDirectory = Join-Path ([System.IO.Path]::GetTempPath()) ("jiyong-sniplite-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $sourceDirectory | Out-Null
+try {
+    $sourceArchive = Join-Path $sourceDirectory "sniplite.zip"
+    Invoke-WebRequest -Uri "https://github.com/MrTangLuyao/sniplite/archive/$snipLiteSource.zip" -OutFile $sourceArchive -UseBasicParsing
+    Expand-Archive -LiteralPath $sourceArchive -DestinationPath $sourceDirectory
+    $checkout = Join-Path $sourceDirectory "sniplite-$snipLiteSource"
+    & git -C $checkout apply --check $snipLitePatch
+    if ($LASTEXITCODE -ne 0) { throw "SnipLite 翻译补丁与上游源码不匹配。" }
+    & git -C $checkout apply $snipLitePatch
+    if ($LASTEXITCODE -ne 0) { throw "应用 SnipLite 翻译补丁失败。" }
+    & (Join-Path $checkout "build.bat")
+    if ($LASTEXITCODE -ne 0) { throw "SnipLite 编译失败，退出代码：$LASTEXITCODE。" }
+
+    $builtExecutable = Join-Path $checkout "build\sniplite.exe"
+    $builtCli = Join-Path $checkout "build\sniplite.com"
+    $version = & $builtCli version
+    if ($LASTEXITCODE -ne 0 -or $version -notmatch "sniplite 1\.7\.2") {
+        throw "构建后的 SnipLite 版本校验失败。"
+    }
+    New-Item -ItemType Directory -Path $snipLiteDirectory -Force | Out-Null
+    Copy-Item -LiteralPath $builtExecutable -Destination $snipLiteExecutable
+}
+finally {
+    Remove-Item -LiteralPath $sourceDirectory -Recurse -Force
+}
+
 $ocrArchive = Join-Path $publishDirectory "sniplite_ocr.zip"
 $ocrUrl = "https://github.com/MrTangLuyao/sniplite/releases/download/ocr-2/sniplite_ocr.zip"
 $ocrSha256 = "95F755E54B201F0276E6E024300FF9185486774301CDFDEAE57DC874CAFFB29E"
@@ -93,7 +117,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "安装包编译失败，退出代码：$LASTEXITCODE"
 }
 
-$output = Join-Path $projectRoot "artifacts\installer\即用-安装程序-V1.0.8.exe"
+$output = Join-Path $projectRoot "artifacts\installer\即用-安装程序-V1.0.9.exe"
 if (-not (Test-Path -LiteralPath $output)) {
     throw "安装包编译结束，但未找到预期文件：$output"
 }

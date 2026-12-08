@@ -465,15 +465,16 @@ public partial class MainWindow : Window
             // 等待面板从桌面合成结果中移除，避免被 SnipLite 截入背景。
             await Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Render);
             FlushDesktopComposition();
-            if (!translate)
+            var image = await SnipLiteCaptureService.CaptureImageAsync(translateOnConfirm: translate);
+            if (image is null)
             {
-                await SnipLiteCaptureService.CaptureAsync();
                 return;
             }
 
-            var image = await SnipLiteCaptureService.CaptureImageAsync();
-            if (image is null)
+            translate = true;
+            if (!_imageTranslationService.HasCredentials)
             {
+                OpenSettings(screenshot: true);
                 return;
             }
 

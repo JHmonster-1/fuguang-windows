@@ -1,0 +1,260 @@
+diff --git a/src/common.h b/src/common.h
+index 18c1012..bacf2cd 100644
+--- a/src/common.h
++++ b/src/common.h
+@@ -24,10 +24,10 @@
+ #define SNIPLITE_VERSION L"1.7.2"
+ 
+ #ifndef DAEMON_CLASS
+-#define DAEMON_CLASS L"sniplite.daemon"
++#define DAEMON_CLASS L"jiyong.sniplite.daemon"
+ #endif
+ #ifndef DAEMON_MUTEX
+-#define DAEMON_MUTEX L"Local\\sniplite.daemon"
++#define DAEMON_MUTEX L"Local\\jiyong.sniplite.daemon"
+ #endif
+ 
+ /* IPC over WM_COPYDATA. Request payload: cwd, then argv, separated by IPC_SEP. */
+diff --git a/src/draw.S b/src/draw.S
+index 934e0fc..412b91d 100644
+--- a/src/draw.S
++++ b/src/draw.S
+@@ -3900,7 +3900,7 @@ ENDF
+         .quad .Lic_rect, .Lic_ellipse, .Lic_line, .Lic_arrow, .Lic_pen, .Lic_marker, 0
+         .quad .Lic_text, .Lic_number, .Lic_spot, .Lic_lens, .Lic_undo, .Lic_redo, .Lic_pin, .Lic_save
+         .quad .Lic_close, .Lic_ok, .Lic_ocr, .Lic_ocrcopy, .Lic_long, .Lic_front, .Lic_back, .Lic_rec, .Lic_more
+-        .quad .Lic_random_mosaic
++        .quad .Lic_random_mosaic, .Lic_translate
+ .Lic_table_end:
+         .balign 4
+ #include "draw_icons.inc"
+diff --git a/src/draw_icons.inc b/src/draw_icons.inc
+index 96efc50..fd1987f 100644
+--- a/src/draw_icons.inc
++++ b/src/draw_icons.inc
+@@ -294,3 +294,28 @@
+         .byte 1, 2, 1, 0
+         .float 10, 9.85, 10, 10.15
+         .byte 0, 0, 0, 0
++
++/* Translate: a Latin A and a compact 文, stroked like the OCR icons. */
++.Lic_translate:
++        .byte 1, 3, 0, 0
++        .long 0x40200000, 0x41300000
++        .long 0x40C00000, 0x40400000
++        .long 0x41180000, 0x41300000
++        .byte 1, 2, 0, 0
++        .long 0x40800000, 0x41000000
++        .long 0x41000000, 0x41000000
++        .byte 1, 2, 0, 0
++        .long 0x41280000, 0x41200000
++        .long 0x41900000, 0x41200000
++        .byte 1, 2, 0, 0
++        .long 0x41640000, 0x41000000
++        .long 0x41640000, 0x41200000
++        .byte 1, 3, 0, 0
++        .long 0x41400000, 0x413CCCCD
++        .long 0x41633333, 0x4174CCCD
++        .long 0x41900000, 0x41900000
++        .byte 1, 3, 0, 0
++        .long 0x4185999A, 0x413CCCCD
++        .long 0x41633333, 0x4174CCCD
++        .long 0x41280000, 0x41900000
++        .byte 0, 0, 0, 0
+diff --git a/src/lang_text.h b/src/lang_text.h
+index 6c5d482..6be37b2 100644
+--- a/src/lang_text.h
++++ b/src/lang_text.h
+@@ -1223,6 +1223,9 @@ X(K_SPACE, "空格", "空白鍵", "Space", "Space", "Space", "Espace", "Leertast
+ X(K_ENTER_SPACE, "Enter 或空格", "Enter 或空白鍵", "Enter or Space", "Enter または Space", "Enter 또는 Space",
+   "Entrée ou Espace", "Eingabe oder Leertaste", "Intro o Espacio")
+ 
++X(TIP_TRANSLATE, "翻译选区", "翻譯選區", "Translate selection", "選択範囲を翻訳", "선택 영역 번역",
++  "Traduire la sélection", "Auswahl übersetzen", "Traducir selección")
++
+ #endif
+ 
+ #include "pref_text.inc"
+diff --git a/src/main.c b/src/main.c
+index 915ccec..048826b 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -880,6 +880,7 @@ typedef struct {
+     RECT r;                   /* the selection on the screen; empty when none was made */
+     bool clip, pin, folder;   /* the outputs asked for in place of the copy: also out, a file or a folder */
+     bool json;
++    bool translate_only, translate_clicked;
+     bool saved, copied, pinned, used_copy_destinations;
+     WCHAR out[MAX_PATH * 2];
+     WCHAR file[MAX_PATH * 2]; /* the file written, or that could not be */
+@@ -968,7 +969,7 @@ static int capture_now(RECT sr, WCHAR *path, bool folder, bool clip, bool pin, b
+ 
+ static int cmd_capture(int argc, WCHAR **argv, const WCHAR *cwd, HWND reply, Str *out)
+ {
+-    static const WCHAR *flags[] = {L"--json", L"--full", L"--clip", L"--pin", L"--wait", L"--once", NULL};
++    static const WCHAR *flags[] = {L"--json", L"--full", L"--clip", L"--pin", L"--wait", L"--once", L"--jiyong-translate", NULL};
+     static const WCHAR *opts[] = {L"--rect", L"--out", NULL};
+     if (!args_valid(argc, argv, flags, opts, 0, out))
+         return EXIT_USAGE;
+@@ -980,6 +981,9 @@ static int cmd_capture(int argc, WCHAR **argv, const WCHAR *cwd, HWND reply, Str
+     bool pin = capture_option_index(argc, argv, L"--pin") != 0;
+     bool json = capture_option_index(argc, argv, L"--json") != 0;
+     bool wait = reply && capture_option_index(argc, argv, L"--wait");
++    bool translate = capture_option_index(argc, argv, L"--jiyong-translate") != 0;
++    if (translate && (!file || !wait || rect || full || clip || pin))
++        return EXIT_USAGE;
+     WCHAR path[MAX_PATH * 2];
+     bool folder = false;
+     if (ov_active()) {
+@@ -991,11 +995,14 @@ static int cmd_capture(int argc, WCHAR **argv, const WCHAR *cwd, HWND reply, Str
+             str_addf(out, T(SAVE_FAILED), path);
+             return EXIT_FAIL;
+         }
++        if (translate && folder)
++            return EXIT_USAGE;
+         if (K.phase == CAP_CLOSED || K.phase == CAP_LONG) /* the one before is told first */
+             capture_end(K.how);
+         memset(&K, 0, sizeof K);
+         K.phase = CAP_OPEN;
+         K.waiter = wait ? reply : NULL;
++        K.translate_only = translate;
+         K.clip = clip, K.pin = pin, K.folder = folder, K.json = json;
+         if (file)
+             lstrcpyW(K.out, path);
+@@ -1740,7 +1747,26 @@ static bool folder_file(WCHAR *path, POINT at)
+ }
+ 
+ /* Did `capture` ask for outputs in place of the copy? */
+-static bool capture_asked(const Capture *capture) { return capture->out[0] || capture->clip || capture->pin; }
++static bool capture_asked(const Capture *capture)
++{
++    return (!capture->translate_only || capture->translate_clicked) &&
++           (capture->out[0] || capture->clip || capture->pin);
++}
++
++static bool jiyong_translate_available(void)
++{
++    return K.phase == CAP_OPEN && K.translate_only && K.waiter && !image_editing;
++}
++
++void finish(int action);
++void jiyong_translate_selection(void)
++{
++    if (!jiyong_translate_available())
++        return;
++    K.translate_clicked = true;
++    finish(ACT_COPY);
++    K.translate_clicked = false;
++}
+ 
+ /* Tell the waiting caller what came out after the overlay or long screenshot has closed. */
+ static void capture_end(int how)
+@@ -2356,7 +2382,9 @@ void prepare_capture_order(void)
+ {
+     static int last = -1;
+     bool can_record = !image_editing && !g_rec_busy;
+-    int mode = (ocr_there ? 1 : 0) | (image_editing ? 2 : 0) | (can_record ? 4 : 0);
++    bool can_translate = jiyong_translate_available();
++    int mode = (ocr_there ? 1 : 0) | (image_editing ? 2 : 0) | (can_record ? 4 : 0) |
++               (can_translate ? 8 : 0);
+     if (mode == last)
+         return;
+     last = mode;
+@@ -2364,7 +2392,7 @@ void prepare_capture_order(void)
+     for (int i = 0; i < TB_ITEMS; ++i) {
+         int id = kTbOrder[i];
+         if (((id == B_OCR || id == B_OCRCOPY) && !ocr_there) || (id == B_LONG && image_editing) ||
+-            (id == B_REC && !can_record))
++            (id == B_REC && !can_record) || (id == B_TRANSLATE && !can_translate))
+             continue;
+         capture_order[capture_count++] = id;
+     }
+@@ -2656,6 +2684,8 @@ int overlay_more(void)
+         if (!image_editing) {
+             capture_menu_item(menu, B_LONG, S_TIP_LONG, 0);
+             capture_menu_item(menu, B_REC, S_TIP_REC, g_rec_busy ? MF_GRAYED : 0);
++            if (jiyong_translate_available())
++                capture_menu_item(menu, B_TRANSLATE, S_TIP_TRANSLATE, 0);
+         }
+     }
+ 
+diff --git a/src/ov_base.S b/src/ov_base.S
+index c94560d..0416cda 100644
+--- a/src/ov_base.S
++++ b/src/ov_base.S
+@@ -95,7 +95,7 @@ O:      .space OV_BYTES
+ 
+         .globl kTbOrder
+ kTbOrder:       .long T_RECT, T_ELLIPSE, T_LINE, T_ARROW, T_PEN, T_MARKER, T_MOSAIC, T_TEXT, T_NUMBER, T_SPOT, T_LENS
+-                .long -1, B_UNDO, B_REDO, -1, B_LONG, B_REC, B_OCR, B_OCRCOPY, B_PIN, B_SAVE, B_CLOSE, B_OK
++                .long -1, B_UNDO, B_REDO, -1, B_LONG, B_REC, B_OCR, B_OCRCOPY, B_TRANSLATE, B_PIN, B_SAVE, B_CLOSE, B_OK
+ .Ltb_end:
+         .if .Ltb_end - kTbOrder - 4 * TB_ITEMS
+         .error "TB_ITEMS is not the number of entries of kTbOrder"
+diff --git a/src/ov_layout.inc b/src/ov_layout.inc
+index f5e069b..ebddfe8 100644
+--- a/src/ov_layout.inc
++++ b/src/ov_layout.inc
+@@ -71,7 +71,8 @@
+ #define B_REC                        31
+ #define B_LAST                       B_REC /* the commands are B_UNDO .. B_LAST */
+ #define B_MORE                       32
+-#define TB_ITEMS                     23    /* entries of kTbOrder, separators included */
++#define B_TRANSLATE                  33
++#define TB_ITEMS                     24    /* entries of kTbOrder, separators included */
+ #define B_SIZE                       40
+ #define B_FINE                       58
+ #define B_RANDOM_MOSAIC              59
+diff --git a/src/ov_paint.S b/src/ov_paint.S
+index 43550b8..02e41e0 100644
+--- a/src/ov_paint.S
++++ b/src/ov_paint.S
+@@ -64,6 +64,7 @@
+ #define DIC_UNDO 11
+ #define DIC_MORE 23
+ #define DIC_RANDOM_MOSAIC 24
++#define DIC_TRANSLATE 25
+ /* what the property bar holds (VIS_PB_RUNS): runs of buttons */
+ #define PB_SIZES 1
+ #define PB_COLORS 2
+@@ -942,6 +943,11 @@ ENDF
+  * the text is the run's first one plus the id's place in the run. Clobbers rcx. */
+ SFUNC tip_text
+         ENDPROLOG
++        cmp ecx, B_TRANSLATE
++        jne .Ltip_not_translate
++        TR rax, TIP_TRANSLATE
++        ret
++.Ltip_not_translate:
+         cmp ecx, B_FINE
+         je size_tip
+         cmp ecx, B_RANDOM_MOSAIC
+@@ -5168,6 +5174,11 @@ FUNC draw_toolbar
+         mov edx, DIC_RANDOM_MOSAIC
+         jmp 8f
+ .Ldt_cmd:
++        cmp ebp, B_TRANSLATE
++        jne .Ldt_regular_cmd
++        mov edx, DIC_TRANSLATE
++        jmp 8f
++.Ldt_regular_cmd:
+         lea ecx, [rbp - B_UNDO]
+         cmp ecx, B_LAST - B_UNDO
+         ja 9f
+diff --git a/src/ov_show.S b/src/ov_show.S
+index aeaac69..b307ad4 100644
+--- a/src/ov_show.S
++++ b/src/ov_show.S
+@@ -3006,6 +3006,12 @@ FUNC on_button
+         call ocr_panel                  /* the text panel beside the selection (ocr_ui.c) */
+         jmp .Lob_refresh
+ 7:
++        cmp ebx, B_TRANSLATE
++        jne .Lob_not_translate
++        add rsp, 32
++        pop rbx
++        jmp jiyong_translate_selection
++.Lob_not_translate:
+         mov ecx, ACT_OCR
+         cmp ebx, B_OCRCOPY
+         je .Lob_finish
