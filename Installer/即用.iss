@@ -85,39 +85,54 @@ begin
 end;
 
 function BundledEverythingIsRunning(const Wmi: Variant;
-  const EnginePath: String; const ServiceOnly: Boolean): Boolean;
+  const EnginePath: String): Boolean;
 var
   Processes, Process: Variant;
   I: Integer;
 begin
   Result := False;
   Processes := Wmi.ExecQuery(
-    'SELECT ExecutablePath, SessionId FROM Win32_Process WHERE Name = ''Everything.exe''');
+    'SELECT ExecutablePath FROM Win32_Process WHERE Name = ''Everything.exe''');
   for I := 0 to Processes.Count - 1 do
   begin
     Process := Processes.ItemIndex(I);
     if not VarIsNull(Process.ExecutablePath) then
       if CompareText(Process.ExecutablePath, EnginePath) = 0 then
-        if (not ServiceOnly) or (Process.SessionId = 0) then
-        begin
-          Result := True;
-          Exit;
-        end;
+      begin
+        Result := True;
+        Exit;
+      end;
   end;
 end;
 
 procedure WaitForBundledEverything(const Wmi: Variant;
-  const EnginePath: String; const ServiceOnly: Boolean);
+  const EnginePath: String);
 var
   I: Integer;
 begin
   for I := 1 to 40 do
   begin
-    if not BundledEverythingIsRunning(Wmi, EnginePath, ServiceOnly) then
+    if not BundledEverythingIsRunning(Wmi, EnginePath) then
       Exit;
     Sleep(250);
   end;
   RaiseException('即用自带的 Everything 仍在运行。请从系统托盘退出即用后，再运行卸载程序。');
+end;
+
+procedure WaitForEverythingServiceToStop(const Wmi: Variant);
+var
+  Services: Variant;
+  I: Integer;
+begin
+  for I := 1 to 40 do
+  begin
+    Services := Wmi.ExecQuery(
+      'SELECT Name FROM Win32_Service WHERE Name = ''Everything'' AND State <> ''Stopped''');
+    if Services.Count = 0 then
+      Exit;
+    Sleep(250);
+  end;
+  RaiseException('即用自带的 Everything 服务尚未停止，请稍后重试卸载。');
 end;
 
 procedure StopBundledEverything;
@@ -150,15 +165,15 @@ begin
        SW_HIDE, ewWaitUntilTerminated, ResultCode) then
       RaiseException('无法停止即用自带的 Everything 服务。');
     Log(Format('已请求停止即用自带的 Everything 服务，退出代码：%d。', [ResultCode]));
-    WaitForBundledEverything(Wmi, EnginePath, True);
+    WaitForEverythingServiceToStop(Wmi);
   end;
 
-  if BundledEverythingIsRunning(Wmi, EnginePath, False) then
+  if BundledEverythingIsRunning(Wmi, EnginePath) then
   begin
     if not Exec(EnginePath, '-exit', EngineDirectory,
        SW_HIDE, ewWaitUntilTerminated, ResultCode) then
       RaiseException('无法关闭即用自带的 Everything 后台。');
-    WaitForBundledEverything(Wmi, EnginePath, False);
+    WaitForBundledEverything(Wmi, EnginePath);
   end;
 
   if OwnsBundledService then
@@ -169,7 +184,7 @@ begin
     if EverythingServiceExists then
       RaiseException('即用自带的 Everything 服务尚未移除，请关闭服务管理窗口后重试。');
   end;
-  WaitForBundledEverything(Wmi, EnginePath, False);
+  WaitForBundledEverything(Wmi, EnginePath);
 end;
 
 procedure InstallManagedEverythingService;

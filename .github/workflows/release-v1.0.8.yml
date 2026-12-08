@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/release-v1.0.8.yml
+      - Installer/即用.iss
   workflow_dispatch:
 
 permissions:
