@@ -123,7 +123,8 @@ internal sealed class IpadInputService : IAsyncDisposable
         {
             // Read paired devices from Windows. Only the live GATT transport can mark a device ready.
             var selector = BluetoothLEDevice.GetDeviceSelectorFromPairingState(true);
-            var devices = await DeviceInformation.FindAllAsync(selector).AsTask(timeout.Token);
+            var devices = await DeviceInformation.FindAllAsync(selector, Array.Empty<string>(),
+                DeviceInformationKind.AssociationEndpoint).AsTask(timeout.Token);
             if (Controller == controller && !_disposed)
             {
                 PairedPeers = devices
