@@ -225,7 +225,6 @@ public partial class SettingsWindow : Window
         }
 
         var controller = _ipadInput.Controller;
-        var supported = IpadInputService.IsSupported;
         var busy = _ipadBusy || controller?.Busy == true;
         var peers = controller?.Transport.Peers() ?? [];
         var selected = peers.FirstOrDefault(peer => peer.Id == controller?.SelectedPeerId);
@@ -253,18 +252,17 @@ public partial class SettingsWindow : Window
             _updatingIpad = false;
         }
 
-        IpadCheckButton.IsEnabled = supported && !busy;
-        IpadStartButton.IsEnabled = supported && !busy && controller is null;
-        IpadStopButton.IsEnabled = supported && !busy && controller is not null;
+        IpadCheckButton.IsEnabled = !busy;
+        IpadStartButton.IsEnabled = !busy && controller is null;
+        IpadStopButton.IsEnabled = !busy && controller is not null;
         IpadPeers.IsEnabled = !busy && peers.Count > 0;
         IpadSwitchButton.IsEnabled = !busy && (remote || selected?.Ready == true);
         IpadSwitchButton.Content = remote ? "返回 Windows" : "切换到 iPad";
-        IpadSaveButton.IsEnabled = supported && !busy && controller is not null;
+        IpadSaveButton.IsEnabled = !busy && controller is not null;
         IpadEdgeEnabled.IsEnabled = IpadSaveButton.IsEnabled;
         IpadEdge.IsEnabled = IpadSaveButton.IsEnabled;
         IpadSensitivity.IsEnabled = IpadSaveButton.IsEnabled;
-        IpadConnectionStatus.Text = !supported ? "此功能需要 Windows 11 x64 和支持 BLE Peripheral 的蓝牙适配器。"
-            : _ipadError ?? (controller is null ? "连接已停止。" : controller.Message);
+        IpadConnectionStatus.Text = _ipadError ?? (controller is null ? "连接已停止。" : controller.Message);
         if (controller is not null)
         {
             IpadHotkeyHelp.Text = $"{controller.ActivationShortcut}  ·  {controller.ReturnShortcutText}";

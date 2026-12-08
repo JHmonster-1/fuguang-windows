@@ -13,7 +13,6 @@ internal sealed class IpadInputService : IAsyncDisposable
     private readonly SemaphoreSlim _operations = new(1, 1);
     private bool _disposed;
 
-    internal static bool IsSupported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
     internal BridgeController? Controller { get; private set; }
     internal event Action? Changed;
 
@@ -22,22 +21,16 @@ internal sealed class IpadInputService : IAsyncDisposable
         _dispatcher = dispatcher;
         _timer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, Tick, dispatcher);
         _timer.Stop();
-        if (IsSupported)
-        {
-            SystemEvents.SessionSwitch += SessionChanged;
-            SystemEvents.PowerModeChanged += PowerChanged;
-            SystemEvents.DisplaySettingsChanged += DisplaysChanged;
-        }
+        SystemEvents.SessionSwitch += SessionChanged;
+        SystemEvents.PowerModeChanged += PowerChanged;
+        SystemEvents.DisplaySettingsChanged += DisplaysChanged;
     }
 
     internal async Task<string> CheckAdapterAsync()
     {
-        if (!IsSupported)
-        {
-            return "需要 Windows 11 x64。";
-        }
-
+        L.SetLanguage("zh-Hans");
         var result = await BleHidTransport.ProbeAsync();
+        DiagnosticLog.Write($"iPad 蓝牙检查：系统 {result.OS}，BLE {result.LowEnergy}，Peripheral {result.Peripheral}，错误 {result.Error ?? "无"}。");
         if (!result.AdapterFound)
         {
             return "没有找到可用的蓝牙适配器。请打开 Windows 蓝牙后重试。";
@@ -49,11 +42,6 @@ internal sealed class IpadInputService : IAsyncDisposable
 
     internal async Task StartAsync()
     {
-        if (!IsSupported)
-        {
-            throw new NotSupportedException("需要 Windows 11 x64。");
-        }
-
         await _operations.WaitAsync();
         try
         {
@@ -177,12 +165,9 @@ internal sealed class IpadInputService : IAsyncDisposable
             return;
         }
         _disposed = true;
-        if (IsSupported)
-        {
-            SystemEvents.SessionSwitch -= SessionChanged;
-            SystemEvents.PowerModeChanged -= PowerChanged;
-            SystemEvents.DisplaySettingsChanged -= DisplaysChanged;
-        }
+        SystemEvents.SessionSwitch -= SessionChanged;
+        SystemEvents.PowerModeChanged -= PowerChanged;
+        SystemEvents.DisplaySettingsChanged -= DisplaysChanged;
         await StopAsync();
     }
 }

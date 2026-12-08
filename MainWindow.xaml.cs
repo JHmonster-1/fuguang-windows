@@ -235,10 +235,7 @@ public partial class MainWindow : Window
         menu.Items.Add("截图翻译", null, (_, _) => Dispatcher.InvokeAsync(() => BeginScreenshotAsync(translate: true)));
         menu.Items.Add("钉住剪贴板", null, (_, _) => Dispatcher.Invoke(PinClipboardContent));
         menu.Items.Add("回到桌面", null, (_, _) => Dispatcher.InvokeAsync(ShowDesktopAsync));
-        if (IpadInputService.IsSupported)
-        {
-            menu.Items.Add("iPad 键鼠", null, (_, _) => Dispatcher.Invoke(() => OpenSettings(ipad: true)));
-        }
+        menu.Items.Add("iPad 键鼠", null, (_, _) => Dispatcher.Invoke(() => OpenSettings(ipad: true)));
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("退出", null, (_, _) => Dispatcher.InvokeAsync(ExitApplicationAsync));
 
