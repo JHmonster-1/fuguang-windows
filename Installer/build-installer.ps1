@@ -55,6 +55,34 @@ if ((Get-FileHash -LiteralPath $snipLiteExecutable -Algorithm SHA256).Hash -ne $
     Remove-Item -LiteralPath $snipLiteExecutable -Force
     throw "SnipLite 下载文件的 SHA256 校验失败。"
 }
+$ocrArchive = Join-Path $publishDirectory "sniplite_ocr.zip"
+$ocrUrl = "https://github.com/MrTangLuyao/sniplite/releases/download/ocr-2/sniplite_ocr.zip"
+$ocrSha256 = "95F755E54B201F0276E6E024300FF9185486774301CDFDEAE57DC874CAFFB29E"
+Write-Host "正在准备 SnipLite 离线 OCR 模块……"
+try {
+    Invoke-WebRequest -Uri $ocrUrl -OutFile $ocrArchive -UseBasicParsing
+    if ((Get-FileHash -LiteralPath $ocrArchive -Algorithm SHA256).Hash -ne $ocrSha256) {
+        throw "SnipLite OCR 模块的 SHA256 校验失败。"
+    }
+    Expand-Archive -LiteralPath $ocrArchive -DestinationPath $snipLiteDirectory
+}
+finally {
+    Remove-Item -LiteralPath $ocrArchive -Force -ErrorAction SilentlyContinue
+}
+
+$ocrDirectory = Join-Path $snipLiteDirectory "ocr"
+$ocrFiles = @(
+    "PP-OCRv6_det_tiny.onnx", "PP-OCRv6_rec_tiny.onnx", "onnxruntime.dll",
+    "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll",
+    "NOTICE.txt", "LICENSE-onnxruntime.txt", "LICENSE-PaddleOCR.txt",
+    "ThirdPartyNotices-onnxruntime.txt"
+)
+foreach ($file in $ocrFiles) {
+    if (-not (Test-Path -LiteralPath (Join-Path $ocrDirectory $file) -PathType Leaf)) {
+        throw "SnipLite OCR 模块缺少文件：$file"
+    }
+}
+
 $licenseDirectory = Join-Path $publishDirectory "ThirdPartyLicenses"
 New-Item -ItemType Directory -Path $licenseDirectory -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $projectRoot "ThirdPartyLicenses\SnipLite-License.txt") -Destination $licenseDirectory
@@ -65,7 +93,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "安装包编译失败，退出代码：$LASTEXITCODE"
 }
 
-$output = Join-Path $projectRoot "artifacts\installer\即用-安装程序-V1.0.4.exe"
+$output = Join-Path $projectRoot "artifacts\installer\即用-安装程序-V1.0.5.exe"
 if (-not (Test-Path -LiteralPath $output)) {
     throw "安装包编译结束，但未找到预期文件：$output"
 }

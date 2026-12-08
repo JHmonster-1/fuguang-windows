@@ -320,7 +320,7 @@
                                Foreground="{StaticResource SettingsPrimaryBrush}"
                                FontSize="13"
                                FontWeight="Medium"/>
-                    <TextBlock Text="框选后按 Enter 复制，按 Ctrl+S 保存，按 Ctrl+T 钉图。"
+                    <TextBlock Text="框选后按 Enter 复制，按 Ctrl+S 保存，按 Ctrl+T 钉图。按 Ctrl+O 可离线识别文字，按 Ctrl+Shift+C 可复制识别结果。"
                                Margin="0,6,0,0"
                                Foreground="{StaticResource SettingsMutedBrush}"
                                FontSize="11"

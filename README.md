@@ -1,6 +1,6 @@
 # 即用 Windows 技术 Spike
 
-这是“即用”V1.0.4 邀请测试版本，用于验证：
+这是“即用”V1.0.5 邀请测试版本，用于验证：
 
 - 全局快捷键唤起即用面板
 - 重复按下“当前修饰键 + Space”可隐藏已经打开的即用面板
@@ -18,7 +18,7 @@
 - 绑定变化后，键帽图标、右下角键值、全局快捷键、面板单键和本地配置会同步更新
 - 面板采用原生尺寸渲染文字和图标，避免整体缩放造成模糊
 - 点击面板或绑定弹窗以外的区域时，面板稳定关闭并释放单键注册
-- 即用的截图快捷键、面板和托盘菜单启动 SnipLite 区域截图，支持标注、复制、保存和钉图。
+- 即用的截图快捷键、面板和托盘菜单启动 SnipLite 区域截图，支持标注、复制、保存、钉图和离线 OCR。
 - 将剪贴板图片或文字钉在桌面
 - 快速回到桌面
 - 修改快捷键并保存到本地
@@ -32,7 +32,7 @@
 - 将应用绑定到任意键位，展示应用自身 Logo，并通过面板单键或全局组合快捷键启动
 - 通过中文安装向导选择安装位置、开始菜单和桌面快捷方式，并完成标准卸载
 
-> 当前版本为 `V1.0.4`。项目已于 2026-08-12 正式更名为“即用”；本地程序集、命名空间和数据目录同步改为 `Jiyong.Spike` / `JiyongSpike`，首次启动会自动迁移旧版配置。面板与系统托盘使用 Figma“即用主 Logo｜深色”品牌图形，托盘版本会裁切透明安全区以适配 Windows 小尺寸显示。
+> 当前版本为 `V1.0.5`。项目已于 2026-08-12 正式更名为“即用”；本地程序集、命名空间和数据目录同步改为 `Jiyong.Spike` / `JiyongSpike`，首次启动会自动迁移旧版配置。面板与系统托盘使用 Figma“即用主 Logo｜深色”品牌图形，托盘版本会裁切透明安全区以适配 Windows 小尺寸显示。
 
 ## 构建
 
@@ -48,11 +48,11 @@ dotnet build .\Jiyong.Spike.csproj
 .\Installer\build-installer.ps1
 ```
 
-脚本会发布 Windows x64 自包含版本，从官方 GitHub Release 下载并校验 SnipLite 1.7.2 x64 便携版，并生成 `artifacts\installer\即用-安装程序-V1.0.4.exe`。安装向导支持选择安装位置、开始菜单快捷方式、可选桌面快捷方式、安装完成后启动和标准卸载。安装包同时携带 Everything 本地搜索引擎；用户不会获得独立 Everything 应用入口。
+脚本会发布 Windows x64 自包含版本，从官方 GitHub Release 下载并校验 SnipLite 1.7.2 x64 便携版与离线 OCR 模块，并生成 `artifacts\installer\即用-安装程序-V1.0.5.exe`。安装向导支持选择安装位置、开始菜单快捷方式、可选桌面快捷方式、安装完成后启动和标准卸载。安装包同时携带 Everything 本地搜索引擎；用户不会获得独立 Everything 应用入口。
 
 ## 运行
 
-使用已安装的即用时，SnipLite 已随安装包部署。直接从源码调试截图时，请先构建项目，然后将 [SnipLite 1.7.2 标准便携版](https://github.com/MrTangLuyao/sniplite/releases/tag/v1.7.2) 放到生成的 `Jiyong.Spike.exe` 旁的 `SnipLite` 子目录，命名为 `sniplite.exe`。
+使用已安装的即用时，SnipLite 已随安装包部署。直接从源码调试截图时，请先构建项目，然后将 [SnipLite 1.7.2 标准便携版](https://github.com/MrTangLuyao/sniplite/releases/tag/v1.7.2) 放到生成的 `Jiyong.Spike.exe` 旁的 `SnipLite` 子目录，命名为 `sniplite.exe`。然后将 [官方 OCR 模块压缩包](https://github.com/MrTangLuyao/sniplite/releases/tag/ocr-2) 解压到同一个 `SnipLite` 目录，使 `ocr` 文件夹位于 `sniplite.exe` 旁边。
 
 ```powershell
 dotnet run --project .\Jiyong.Spike.csproj
@@ -98,7 +98,7 @@ Everything 的受管配置、索引数据库和运行标记保存在：
 
 文件名、路径和索引数据库仅保存在本机。Everything 官方许可文件随应用发布，位置为 `ThirdPartyLicenses\Everything-License.txt`。
 
-截图时按 `Enter` 可复制选区，随后可用即用的钉图快捷键固定剪贴板内容。SnipLite 工具栏也支持直接保存和钉图。切换至 SnipLite 后，即用的截图入口不再提供原截图层的自动二维码识别和百度图片翻译。
+截图时按 `Enter` 可复制选区，随后可用即用的钉图快捷键固定剪贴板内容。SnipLite 工具栏也支持直接保存和钉图。框选后按 `Ctrl+O` 可离线识别选区文字，按 `Ctrl+Shift+C` 可直接复制识别结果。切换至 SnipLite 后，即用的截图入口不再提供原截图层的自动二维码识别和百度图片翻译。
 
 ## V1.0.3 原截图层与其他功能的历史验证记录
 
