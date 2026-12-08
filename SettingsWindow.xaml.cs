@@ -217,6 +217,11 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private sealed record IpadPeerOption(string Id, string Name, string Readiness)
+    {
+        public override string ToString() => $"{Name} · {Readiness}";
+    }
+
     private void RefreshIpadSettings()
     {
         if (_settingsClosed)
@@ -227,18 +232,32 @@ public partial class SettingsWindow : Window
         var controller = _ipadInput.Controller;
         var busy = _ipadBusy || controller?.Busy == true;
         var peers = controller?.Transport.Peers() ?? [];
-        var selected = peers.FirstOrDefault(peer => peer.Id == controller?.SelectedPeerId);
+        var options = peers.Select(peer => new IpadPeerOption(peer.Id, peer.Name, peer.Readiness))
+            .Concat(_ipadInput.PairedPeers
+                .Where(device => !peers.Any(peer => string.Equals(peer.Id, device.Id, StringComparison.OrdinalIgnoreCase)))
+                .Select(device => new IpadPeerOption(device.Id, device.Name, "已配对，等待键鼠连接")))
+            .ToArray();
+        var selectedOption = options.FirstOrDefault(device =>
+            string.Equals(device.Id, controller?.SelectedPeerId, StringComparison.OrdinalIgnoreCase));
+        var selected = peers.FirstOrDefault(peer =>
+            string.Equals(peer.Id, selectedOption?.Id, StringComparison.OrdinalIgnoreCase));
         var remote = controller?.Router.IsRemote == true;
 
         _updatingIpad = true;
         try
         {
-            if (IpadPeers.ItemsSource is not IEnumerable<UniversalControl.Windows.PeerInfo> shown
-                || !shown.SequenceEqual(peers))
+            // Replacing ItemsSource while the menu is open can interrupt a user's selection.
+            if (!IpadPeers.IsDropDownOpen)
             {
-                IpadPeers.ItemsSource = peers;
+                if (IpadPeers.ItemsSource is not IEnumerable<IpadPeerOption> shown
+                    || !shown.SequenceEqual(options))
+                {
+                    IpadPeers.ItemsSource = options;
+                }
+                IpadPeers.SelectedValue = selectedOption?.Id;
+                IpadPeerPlaceholder.Visibility = selectedOption is null ? Visibility.Visible : Visibility.Collapsed;
+                IpadPeerPlaceholder.Text = options.Length == 0 ? "未发现设备" : "选择已配对的设备";
             }
-            IpadPeers.SelectedValue = selected?.Id;
             if (_displayedIpad != controller)
             {
                 _displayedIpad = controller;
@@ -255,14 +274,26 @@ public partial class SettingsWindow : Window
         IpadCheckButton.IsEnabled = !busy;
         IpadStartButton.IsEnabled = !busy && controller is null;
         IpadStopButton.IsEnabled = !busy && controller is not null;
-        IpadPeers.IsEnabled = !busy && peers.Count > 0;
+        IpadRefreshButton.IsEnabled = !busy && controller is not null;
+        if (!IpadPeers.IsDropDownOpen)
+        {
+            IpadPeers.IsEnabled = !busy && options.Length > 0;
+        }
         IpadSwitchButton.IsEnabled = !busy && (remote || selected?.Ready == true);
         IpadSwitchButton.Content = remote ? "返回 Windows" : "切换到 iPad";
         IpadSaveButton.IsEnabled = !busy && controller is not null;
         IpadEdgeEnabled.IsEnabled = IpadSaveButton.IsEnabled;
         IpadEdge.IsEnabled = IpadSaveButton.IsEnabled;
         IpadSensitivity.IsEnabled = IpadSaveButton.IsEnabled;
-        IpadConnectionStatus.Text = _ipadError ?? (controller is null ? "连接已停止。" : controller.Message);
+        IpadConnectionStatus.Text = _ipadError ?? (controller switch
+        {
+            null => "先点「开始连接」，再从 iPad 的蓝牙设置配对。",
+            _ when !controller.Transport.Publishing || remote => controller.Message,
+            _ when options.Length == 0 => "正在等待设备。请从 iPad 的蓝牙设置连接这台电脑，再点「刷新设备」。",
+            _ when selectedOption is not null && selected?.Ready != true =>
+                "设备已选中，但键鼠通道还未就绪。请在 iPad 的蓝牙设置里断开后重连，再刷新设备。",
+            _ => controller.Message
+        });
         if (controller is not null)
         {
             IpadHotkeyHelp.Text = $"{controller.ActivationShortcut}  ·  {controller.ReturnShortcutText}";
@@ -303,6 +334,11 @@ public partial class SettingsWindow : Window
 
     private async void StopIpadInput_Click(object sender, RoutedEventArgs e) =>
         await RunIpadActionAsync(_ipadInput.StopAsync);
+
+    private async void RefreshIpadDevices_Click(object sender, RoutedEventArgs e) =>
+        await RunIpadActionAsync(_ipadInput.RefreshDevicesAsync);
+
+    private void IpadPeers_DropDownClosed(object? sender, EventArgs e) => IpadStateChanged();
 
     private async void SwitchIpadInput_Click(object sender, RoutedEventArgs e) =>
         await RunIpadActionAsync(_ipadInput.SwitchAsync);

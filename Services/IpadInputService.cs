@@ -3,6 +3,8 @@ using Microsoft.Win32;
 using UniversalControl.App;
 using UniversalControl.Core;
 using UniversalControl.Windows;
+using Windows.Devices.Bluetooth;
+using Windows.Devices.Enumeration;
 
 namespace Jiyong.Spike.Services;
 
@@ -12,6 +14,11 @@ internal sealed class IpadInputService : IAsyncDisposable
     private readonly DispatcherTimer _timer;
     private readonly SemaphoreSlim _operations = new(1, 1);
     private bool _disposed;
+    private bool _discoveringPairedPeers;
+    private long _nextPairedDiscovery;
+
+    internal sealed record PairedPeer(string Id, string Name);
+    internal IReadOnlyList<PairedPeer> PairedPeers { get; private set; } = [];
 
     internal BridgeController? Controller { get; private set; }
     internal event Action? Changed;
@@ -62,6 +69,8 @@ internal sealed class IpadInputService : IAsyncDisposable
                 controller.Save(controller.Settings with { CaptureTouchpad = false, AutoCheckUpdates = false });
                 await controller.StartAsync();
                 _timer.Start();
+                _nextPairedDiscovery = 0;
+                _ = DiscoverPairedPeersAsync();
             }
             catch
             {
@@ -78,7 +87,7 @@ internal sealed class IpadInputService : IAsyncDisposable
 
     internal void SelectPeer(string? id)
     {
-        if (Controller is not { } controller || controller.SelectedPeerId == id)
+        if (Controller is not { } controller || string.Equals(controller.SelectedPeerId, id, StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
@@ -89,6 +98,51 @@ internal sealed class IpadInputService : IAsyncDisposable
     }
 
     internal Task SwitchAsync() => Controller?.SwitchRemoteAsync() ?? Task.CompletedTask;
+
+    internal async Task RefreshDevicesAsync()
+    {
+        await DiscoverPairedPeersAsync();
+        if (Controller is { } controller)
+        {
+            await controller.Transport.RefreshPeersAsync(wait: true);
+            OnChanged();
+        }
+    }
+
+    private async Task DiscoverPairedPeersAsync()
+    {
+        if (_disposed || _discoveringPairedPeers || Controller is not { } controller)
+        {
+            return;
+        }
+
+        _discoveringPairedPeers = true;
+        _nextPairedDiscovery = Environment.TickCount64 + 8000;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            // Read paired devices from Windows. Only the live GATT transport can mark a device ready.
+            var selector = BluetoothLEDevice.GetDeviceSelectorFromPairingState(true);
+            var devices = await DeviceInformation.FindAllAsync(selector).AsTask(timeout.Token);
+            if (Controller == controller && !_disposed)
+            {
+                PairedPeers = devices
+                    .Where(device => !string.IsNullOrWhiteSpace(device.Name))
+                    .Select(device => new PairedPeer(device.Id, device.Name))
+                    .OrderBy(device => device.Name, StringComparer.CurrentCultureIgnoreCase)
+                    .ToArray();
+                OnChanged();
+            }
+        }
+        catch (Exception error)
+        {
+            DiagnosticLog.Write($"读取已配对蓝牙设备失败：{error.GetType().Name}。");
+        }
+        finally
+        {
+            _discoveringPairedPeers = false;
+        }
+    }
 
     internal async Task StopAsync()
     {
@@ -110,6 +164,7 @@ internal sealed class IpadInputService : IAsyncDisposable
         if (Controller is { } controller)
         {
             Controller = null;
+            PairedPeers = [];
             controller.Changed -= OnChanged;
             controller.Router.GoLocal();
             await controller.DisposeAsync();
@@ -127,6 +182,10 @@ internal sealed class IpadInputService : IAsyncDisposable
             if (Controller is { } controller)
             {
                 await controller.TickAsync();
+                if (Environment.TickCount64 >= _nextPairedDiscovery)
+                {
+                    _ = DiscoverPairedPeersAsync();
+                }
             }
         }
         catch (Exception error)

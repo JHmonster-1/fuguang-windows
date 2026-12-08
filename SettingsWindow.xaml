@@ -604,6 +604,8 @@
                                     Content="开始连接" Click="StartIpadInput_Click"/>
                             <Button x:Name="IpadStopButton" Margin="8,0,0,0" Style="{StaticResource BackButtonStyle}"
                                     Content="停止连接" Click="StopIpadInput_Click"/>
+                            <Button x:Name="IpadRefreshButton" Margin="8,0,0,0" Style="{StaticResource BackButtonStyle}"
+                                    Content="刷新设备" Click="RefreshIpadDevices_Click"/>
                         </StackPanel>
                         <TextBlock x:Name="IpadConnectionStatus" Margin="0,10,0,10" TextWrapping="Wrap"
                                    Foreground="{StaticResource SettingsSecondaryBrush}" FontSize="12"/>
@@ -612,7 +614,10 @@
                                        VerticalAlignment="Center"/>
                             <ComboBox x:Name="IpadPeers" Width="360" Height="30" HorizontalAlignment="Right"
                                       Style="{StaticResource SettingsChoiceStyle}" SelectedValuePath="Id"
-                                      SelectionChanged="IpadPeer_Changed"/>
+                                      SelectionChanged="IpadPeer_Changed" DropDownClosed="IpadPeers_DropDownClosed"/>
+                            <TextBlock x:Name="IpadPeerPlaceholder" Width="350" Margin="0,0,2,0" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" IsHitTestVisible="False"
+                                       Text="等待设备" Foreground="{StaticResource SettingsSecondaryBrush}"/>
                         </Grid>
                         <Button x:Name="IpadSwitchButton" HorizontalAlignment="Right" Margin="0,8,0,0"
                                 Style="{StaticResource BackButtonStyle}" Content="切换到 iPad"

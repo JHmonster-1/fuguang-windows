@@ -191,6 +191,12 @@ public sealed class BleHidTransport : IHidTransport, IAsyncDisposable
         await ReferenceAsync(characteristic, id, HidDescriptors.ReportTypeInput);
         return characteristic;
     }
+    private void ObserveSession(GattSession session)
+    {
+        if (!_disposed && _sessions.TryAdd(session, 0))
+            session.SessionStatusChanged += SessionChanged;
+    }
+
     private async Task HandleReadAsync(GattReadRequestedEventArgs args, Func<string, byte[]> value)
     {
         using var deferral = args.GetDeferral();
@@ -198,6 +204,7 @@ public sealed class BleHidTransport : IHidTransport, IAsyncDisposable
         {
             var request = await args.GetRequestAsync();
             if (request is null) return;
+            ObserveSession(args.Session);
             var bytes = value(args.Session.DeviceId.Id);
             if (request.Offset > bytes.Length) request.RespondWithProtocolError(0x07);
             else request.RespondWithValue(CryptographicBuffer.CreateFromByteArray(bytes[(int)request.Offset..]));
@@ -210,6 +217,7 @@ public sealed class BleHidTransport : IHidTransport, IAsyncDisposable
         try
         {
             var request = await args.GetRequestAsync(); if (request is null) return;
+            ObserveSession(args.Session);
             CryptographicBuffer.CopyToByteArray(request.Value, out var bytes);
             var valid = request.Offset == 0 && apply(args.Session.DeviceId.Id, bytes);
             if (request.Option == GattWriteOption.WriteWithResponse)
@@ -231,14 +239,14 @@ public sealed class BleHidTransport : IHidTransport, IAsyncDisposable
             var clients = (_keyboard?.SubscribedClients ?? []).Concat(_mouse?.SubscribedClients ?? []).ToArray();
             var sessions = clients.Select(client => client.Session).Distinct().ToArray();
             foreach (var session in sessions)
-                if (_sessions.TryAdd(session, 0)) session.SessionStatusChanged += SessionChanged;
+                ObserveSession(session);
             foreach (var session in _sessions.Keys)
                 if (!sessions.Contains(session) && session.SessionStatus == GattSessionStatus.Closed && _sessions.TryRemove(session, out _)) session.SessionStatusChanged -= SessionChanged;
-            foreach (var group in clients.GroupBy(client => client.Session.DeviceId.Id, StringComparer.OrdinalIgnoreCase))
+            foreach (var id in _sessions.Keys
+                         .Where(session => session.SessionStatus == GattSessionStatus.Active)
+                         .Select(session => session.DeviceId.Id).Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                var client = group.FirstOrDefault(client => client.Session.SessionStatus == GattSessionStatus.Active) ?? group.First();
-                var id = client.Session.DeviceId.Id;
-                if (_devices.TryGetValue(id, out var existing) && (existing.ConnectionStatus == BluetoothConnectionStatus.Connected || client.Session.SessionStatus != GattSessionStatus.Active)) continue;
+                if (_devices.TryGetValue(id, out var existing) && existing.ConnectionStatus == BluetoothConnectionStatus.Connected) continue;
                 var device = await BluetoothLEDevice.FromIdAsync(id).AsTask(_stop.Token).WaitAsync(TimeSpan.FromSeconds(5));
                 if (device is null) continue;
                 if (_disposed) { device.Dispose(); return; }
