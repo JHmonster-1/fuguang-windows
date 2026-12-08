@@ -101,7 +101,7 @@ index 915ccec..048826b 100644
      bool json = capture_option_index(argc, argv, L"--json") != 0;
      bool wait = reply && capture_option_index(argc, argv, L"--wait");
 +    bool translate = capture_option_index(argc, argv, L"--jiyong-translate") != 0;
-+    if (translate && (!file || !wait || rect || full || clip || pin))
++    if (translate && (!file || !capture_option_index(argc, argv, L"--wait") || rect || full || clip || pin))
 +        return EXIT_USAGE;
      WCHAR path[MAX_PATH * 2];
      bool folder = false;
@@ -134,7 +134,7 @@ index 915ccec..048826b 100644
 +
 +static bool jiyong_translate_available(void)
 +{
-+    return K.phase == CAP_OPEN && K.translate_only && K.waiter && !image_editing;
++    return K.phase == CAP_OPEN && K.translate_only && !image_editing;
 +}
 +
 +void finish(int action);
