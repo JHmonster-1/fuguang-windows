@@ -33,6 +33,7 @@ public partial class MainWindow : Window
         "Z", "X", "C", "V", "B", "N", "M"
     ];
 
+    private readonly BaiduImageTranslationService _imageTranslationService = new();
     private readonly SettingsService _settingsService = new();
     private readonly EverythingSearchService _everythingSearchService = new();
     private readonly AppSettings _settings;
@@ -227,7 +228,8 @@ public partial class MainWindow : Window
     {
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("打开即用", null, (_, _) => Dispatcher.Invoke(ShowPanel));
-        menu.Items.Add("区域截图", null, (_, _) => Dispatcher.InvokeAsync(BeginScreenshotAsync));
+        menu.Items.Add("区域截图", null, (_, _) => Dispatcher.InvokeAsync(() => BeginScreenshotAsync()));
+        menu.Items.Add("截图翻译", null, (_, _) => Dispatcher.InvokeAsync(() => BeginScreenshotAsync(translate: true)));
         menu.Items.Add("钉住剪贴板", null, (_, _) => Dispatcher.Invoke(PinClipboardContent));
         menu.Items.Add("回到桌面", null, (_, _) => Dispatcher.InvokeAsync(ShowDesktopAsync));
         menu.Items.Add(new Forms.ToolStripSeparator());
@@ -440,10 +442,16 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task BeginScreenshotAsync()
+    private async Task BeginScreenshotAsync(bool translate = false)
     {
         if (_isSelectingScreenshot)
         {
+            return;
+        }
+
+        if (translate && !_imageTranslationService.HasCredentials)
+        {
+            OpenSettings(screenshot: true);
             return;
         }
 
@@ -456,7 +464,33 @@ public partial class MainWindow : Window
             // 等待面板从桌面合成结果中移除，避免被 SnipLite 截入背景。
             await Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Render);
             FlushDesktopComposition();
-            await SnipLiteCaptureService.CaptureAsync();
+            if (!translate)
+            {
+                await SnipLiteCaptureService.CaptureAsync();
+                return;
+            }
+
+            var image = await SnipLiteCaptureService.CaptureImageAsync();
+            if (image is null)
+            {
+                return;
+            }
+
+            _trayIcon?.ShowBalloonTip(1200, "即用", "正在翻译截图…", Forms.ToolTipIcon.Info);
+            var result = await Task.Run(() => _imageTranslationService.TranslateAsync(image, "zh", CancellationToken.None));
+            var window = new ScreenshotTranslationWindow(result, _diagnosticsMode);
+            window.Show();
+            window.Activate();
+        }
+        catch (BaiduImageTranslationException error)
+        {
+            DiagnosticLog.Write($"截图翻译失败，错误码：{error.ErrorCode}。");
+            ShowError(error.Message);
+        }
+        catch (Exception error) when (translate)
+        {
+            DiagnosticLog.Write($"截图翻译失败：{error.GetType().Name}。");
+            ShowError("截图翻译失败。请检查百度图片翻译配置和网络连接后再试。");
         }
         catch (Exception error)
         {
@@ -555,6 +589,9 @@ public partial class MainWindow : Window
                 _hotkeyService?.UnregisterPanelKeys();
                 Hide();
                 PinClipboardContent();
+                break;
+            case FunctionIds.ScreenshotTranslation:
+                await BeginScreenshotAsync(translate: true);
                 break;
             case FunctionIds.ShowDesktop:
                 await ShowDesktopAsync();
@@ -756,6 +793,7 @@ public partial class MainWindow : Window
         return functionId switch
         {
             FunctionIds.Screenshot => FunctionIds.Screenshot,
+            FunctionIds.ScreenshotTranslation => FunctionIds.ScreenshotTranslation,
             FunctionIds.PinClipboard => FunctionIds.PinClipboard,
             FunctionIds.ShowDesktop => FunctionIds.ShowDesktop,
             FunctionIds.OpenFolder => FunctionIds.OpenFolder,
@@ -1405,6 +1443,7 @@ public partial class MainWindow : Window
         foreach (var button in new[]
                  {
                      ScreenshotToolButton,
+                     ScreenshotTranslationToolButton,
                      PinClipboardToolButton,
                      ShowDesktopToolButton
                  })
@@ -1627,6 +1666,7 @@ public partial class MainWindow : Window
     {
         return functionId switch
         {
+            FunctionIds.ScreenshotTranslation => "截图翻译",
             FunctionIds.PinClipboard => "钉图",
             FunctionIds.ShowDesktop => "返回桌面",
             FunctionIds.OpenApplication => "应用",
@@ -1638,6 +1678,7 @@ public partial class MainWindow : Window
     {
         return functionId switch
         {
+            FunctionIds.ScreenshotTranslation => "将截图翻译成简体中文",
             FunctionIds.PinClipboard => "钉住剪贴板内容",
             FunctionIds.ShowDesktop => "快速回到桌面",
             FunctionIds.OpenApplication => "启动所选应用",
@@ -2121,10 +2162,16 @@ public partial class MainWindow : Window
         StatusText.Text = message;
     }
 
-    private void SettingsButton_Click(object sender, RoutedEventArgs e)
+    private void SettingsButton_Click(object sender, RoutedEventArgs e) => OpenSettings();
+
+    private void OpenSettings(bool screenshot = false)
     {
         if (_settingsWindow is not null)
         {
+            if (screenshot)
+            {
+                _settingsWindow.ShowScreenshotSettings();
+            }
             _settingsWindow.Activate();
             return;
         }
@@ -2147,6 +2194,10 @@ public partial class MainWindow : Window
                 StatusText.Text = "部分快捷键注册失败：" + string.Join("；", errors);
             }
         };
+        if (screenshot)
+        {
+            _settingsWindow.ShowScreenshotSettings();
+        }
         _settingsWindow.Show();
         _settingsWindow.Activate();
         DiagnosticLog.Write("设置窗口已打开。");

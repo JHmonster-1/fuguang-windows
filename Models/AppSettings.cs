@@ -52,6 +52,7 @@ public sealed class FunctionKeyBinding
 public static class FunctionIds
 {
     public const string Screenshot = "Screenshot";
+    public const string ScreenshotTranslation = "ScreenshotTranslation";
     public const string PinClipboard = "PinClipboard";
     public const string ShowDesktop = "ShowDesktop";
     public const string OpenFolder = "OpenFolder";
