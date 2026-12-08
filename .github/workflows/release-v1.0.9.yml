@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - .github/workflows/release-v1.0.9.yml
+      - Installer/build-installer.ps1
+      - ThirdParty/SnipLite/jiyong-toolbar.patch
       - Installer/即用.iss
   workflow_dispatch:
 

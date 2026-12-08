@@ -55,14 +55,22 @@ Write-Host "正在构建带翻译工具栏的 SnipLite……"
 $sourceDirectory = Join-Path ([System.IO.Path]::GetTempPath()) ("jiyong-sniplite-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $sourceDirectory | Out-Null
 try {
-    $sourceArchive = Join-Path $sourceDirectory "sniplite.zip"
-    Invoke-WebRequest -Uri "https://github.com/MrTangLuyao/sniplite/archive/$snipLiteSource.zip" -OutFile $sourceArchive -UseBasicParsing
-    Expand-Archive -LiteralPath $sourceArchive -DestinationPath $sourceDirectory
-    $checkout = Join-Path $sourceDirectory "sniplite-$snipLiteSource"
-    & git -C $checkout apply --check $snipLitePatch
+    $checkout = $sourceDirectory
+    & git -C $checkout init --quiet
+    if ($LASTEXITCODE -ne 0) { throw "无法初始化 SnipLite 源码目录。" }
+    & git -C $checkout fetch --quiet --depth 1 https://github.com/MrTangLuyao/sniplite.git $snipLiteSource
+    if ($LASTEXITCODE -ne 0) { throw "无法获取固定版本的 SnipLite 源码。" }
+    & git -C $checkout read-tree FETCH_HEAD
+    if ($LASTEXITCODE -ne 0) { throw "无法读取 SnipLite 源码树。" }
+
+    # Apply to Git's canonical blobs before checkout, independent of Windows line endings.
+    $patchForApply = Join-Path $checkout ".git\jiyong-toolbar.patch"
+    $patchText = [IO.File]::ReadAllText($snipLitePatch).Replace("`r`n", "`n")
+    [IO.File]::WriteAllText($patchForApply, $patchText, [Text.UTF8Encoding]::new($false))
+    & git -C $checkout apply --cached $patchForApply
     if ($LASTEXITCODE -ne 0) { throw "SnipLite 翻译补丁与上游源码不匹配。" }
-    & git -C $checkout apply $snipLitePatch
-    if ($LASTEXITCODE -ne 0) { throw "应用 SnipLite 翻译补丁失败。" }
+    & git -C $checkout checkout-index --all
+    if ($LASTEXITCODE -ne 0) { throw "无法写入带补丁的 SnipLite 源码。" }
     & (Join-Path $checkout "build.bat")
     if ($LASTEXITCODE -ne 0) { throw "SnipLite 编译失败，退出代码：$LASTEXITCODE。" }
 
