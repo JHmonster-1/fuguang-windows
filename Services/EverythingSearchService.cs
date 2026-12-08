@@ -29,7 +29,7 @@ public sealed class EverythingSearchService
 
     public async Task<IReadOnlyList<EverythingSearchResult>> SearchAsync(
         string query,
-        int maxResults,
+        EverythingSettings settings,
         CancellationToken cancellationToken)
     {
         var normalizedQuery = query.Trim();
@@ -45,7 +45,7 @@ public sealed class EverythingSearchService
         {
             await WaitForDatabaseReadyAsync(cancellationToken);
             return await Task.Run(
-                () => SearchCore(normalizedQuery, Math.Clamp(maxResults, 1, 200)),
+                () => SearchCore(normalizedQuery, settings),
                 cancellationToken);
         }
         catch (DllNotFoundException error)
@@ -86,17 +86,17 @@ public sealed class EverythingSearchService
 
     private static IReadOnlyList<EverythingSearchResult> SearchCore(
         string query,
-        int maxResults)
+        EverythingSettings settings)
     {
         NativeMethods.Everything_Reset();
         try
         {
             NativeMethods.Everything_SetSearchW(query);
-            NativeMethods.Everything_SetMatchPath(false);
-            NativeMethods.Everything_SetMatchCase(false);
-            NativeMethods.Everything_SetMatchWholeWord(false);
+            NativeMethods.Everything_SetMatchPath(settings.MatchPath);
+            NativeMethods.Everything_SetMatchCase(settings.MatchCase);
+            NativeMethods.Everything_SetMatchWholeWord(settings.MatchWholeWord);
             NativeMethods.Everything_SetRegex(false);
-            NativeMethods.Everything_SetMax((uint)maxResults);
+            NativeMethods.Everything_SetMax((uint)Math.Clamp(settings.MaxResults, 1, 200));
             NativeMethods.Everything_SetOffset(0);
             NativeMethods.Everything_SetRequestFlags(
                 RequestFileName

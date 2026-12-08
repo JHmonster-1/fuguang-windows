@@ -77,6 +77,7 @@ public partial class MainWindow : Window
         _settings.SchemaVersion = 3;
         _settings.General ??= new GeneralSettings();
         _settings.Screenshot ??= new ScreenshotSettings();
+        _settings.Everything ??= new EverythingSettings();
         if (settingsMigrated)
         {
             _settingsService.Save(_settings);
@@ -1843,7 +1844,7 @@ public partial class MainWindow : Window
         {
             await Task.Delay(120, cancellationToken);
             StatusText.Text = $"正在搜索“{query}”…";
-            var results = await _everythingSearchService.SearchAsync(query, 50, cancellationToken);
+            var results = await _everythingSearchService.SearchAsync(query, _settings.Everything, cancellationToken);
             await Task.Run(
                 () =>
                 {

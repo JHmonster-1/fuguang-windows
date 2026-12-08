@@ -1,0 +1,85 @@
+name: 即用 V1.0.8
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/release-v1.0.8.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-v1.0.8
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+      - name: Build Windows installer
+        shell: pwsh
+        run: .\Installer\build-installer.ps1
+      - name: Verify uninstall and reinstall
+        shell: pwsh
+        run: |
+          $installer = (Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.8.exe').ProviderPath
+          $installDir = Join-Path $env:RUNNER_TEMP 'JiyongReinstall'
+          $installArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/RESTARTEXITCODE=3010', "/DIR=""$installDir""")
+          $first = Start-Process -FilePath $installer -ArgumentList $installArgs -Wait -PassThru
+          if ($first.ExitCode -ne 0) { throw "首次安装失败，退出代码 $($first.ExitCode)。" }
+          $appPath = Join-Path $installDir 'Jiyong.Spike.exe'
+          $snipIni = Join-Path $env:LOCALAPPDATA 'JiyongSpike\SnipLite\sniplite.ini'
+          $adjacentIni = (Join-Path $installDir 'SnipLite\sniplite.ini').ToUpperInvariant()
+          $hash = [System.Numerics.BigInteger]::Parse('14695981039346656037')
+          $mask = [System.Numerics.BigInteger]::Parse('18446744073709551615')
+          foreach ($ch in $adjacentIni.ToCharArray()) {
+            $hash = (($hash -bxor [System.Numerics.BigInteger][int]$ch) * 1099511628211) -band $mask
+          }
+          $location = Join-Path $env:LOCALAPPDATA ('sniplite\locations\{0:X16}.path' -f [uint64]$hash)
+          $app = Start-Process -FilePath $appPath -PassThru
+          try {
+            for ($i = 0; $i -lt 40 -and -not (Test-Path -LiteralPath $location); $i++) {
+              Start-Sleep -Milliseconds 250
+            }
+            if (-not (Test-Path -LiteralPath $snipIni)) { throw "即用未创建 SnipLite 用户配置。" }
+            $settings = Get-Content -LiteralPath $snipIni -Raw
+            if ($settings -notmatch '(?m)^tray=0\s*$' -or $settings -notmatch '(?m)^hotkey=none\s*$') {
+              throw "SnipLite 用户配置未关闭独立托盘和快捷键。"
+            }
+            if ([System.Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($location)) -ne (Split-Path -Parent $snipIni)) {
+              throw "SnipLite 配置位置与即用保存路径不一致。"
+            }
+          } finally {
+            if (-not $app.HasExited) { Stop-Process -Id $app.Id }
+          }
+          $engine = Join-Path $installDir 'Everything\Everything.exe'
+          $service = Get-Service -Name Everything
+          $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(10))
+          $uninstaller = Join-Path $installDir 'unins000.exe'
+          $uninstallLog = Join-Path $env:RUNNER_TEMP 'jiyong-uninstall.log'
+          $removed = Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=""$uninstallLog""") -Wait -PassThru
+          if ($removed.ExitCode -ne 0 -or (Test-Path -LiteralPath $engine)) {
+            if (Test-Path -LiteralPath $uninstallLog) { Get-Content -LiteralPath $uninstallLog -Tail 80 }
+            throw "卸载后未能移除 Everything，退出代码 $($removed.ExitCode)。"
+          }
+          $second = Start-Process -FilePath $installer -ArgumentList $installArgs -Wait -PassThru
+          if ($second.ExitCode -ne 0) { throw "免重启重装失败，退出代码 $($second.ExitCode)。" }
+      - name: Publish V1.0.8
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $installer = Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.8.exe'
+          $asset = Join-Path (Split-Path -Parent $installer.ProviderPath) 'Jiyong-Setup-V1.0.8.exe'
+          Copy-Item -LiteralPath $installer.ProviderPath -Destination $asset
+          gh release create V1.0.8 "$asset" --target "$env:GITHUB_SHA" --title "即用 Windows x64 安装程序 V1.0.8" --notes "即用自带的 SnipLite 和 Everything 隐藏独立托盘图标，截图、录屏和文件搜索设置集中在即用设置中。"
+          if ($LASTEXITCODE -ne 0) { throw "GitHub Release 发布失败。" }

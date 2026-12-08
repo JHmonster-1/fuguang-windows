@@ -9,6 +9,7 @@ public sealed class AppSettings
     public FunctionBindingSettings FunctionBindings { get; set; } = new();
     public GeneralSettings General { get; set; } = new();
     public ScreenshotSettings Screenshot { get; set; } = new();
+    public EverythingSettings Everything { get; set; } = new();
     public SearchUsageSettings SearchUsage { get; set; } = new();
 }
 
@@ -95,4 +96,12 @@ public sealed class ShortcutSettings
             ShowDesktop = ShowDesktop
         };
     }
+}
+
+public sealed record EverythingSettings
+{
+    public bool MatchPath { get; init; }
+    public bool MatchCase { get; init; }
+    public bool MatchWholeWord { get; init; }
+    public int MaxResults { get; init; } = 50;
 }

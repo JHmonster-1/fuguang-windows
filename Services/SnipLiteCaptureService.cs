@@ -10,17 +10,17 @@ internal static class SnipLiteCaptureService
 
     public static async Task<bool> CaptureAsync(string? outputPath = null)
     {
-        var directory = Path.Combine(AppContext.BaseDirectory, "SnipLite");
-        var executable = Path.Combine(directory, "sniplite.exe");
+        var executable = SnipLiteSettingsService.EnginePath;
         if (!File.Exists(executable))
         {
             throw new FileNotFoundException("缺少 SnipLite 截图组件，请重新安装即用。", executable);
         }
 
+        SnipLiteSettingsService.EnsureInitialized();
         var startInfo = new ProcessStartInfo(executable)
         {
             UseShellExecute = false,
-            WorkingDirectory = directory
+            WorkingDirectory = Path.GetDirectoryName(executable)!
         };
         startInfo.ArgumentList.Add("capture");
         startInfo.ArgumentList.Add("--once");

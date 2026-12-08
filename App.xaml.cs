@@ -31,7 +31,21 @@ public partial class App : System.Windows.Application
         MainWindow = mainWindow;
         mainWindow.Show();
         DiagnosticLog.Write("已调用主窗口 Show。");
+        _ = ConfigureSnipLiteAsync();
         _ = WarmUpEverythingRuntimeAsync();
+    }
+
+    private static async Task ConfigureSnipLiteAsync()
+    {
+        try
+        {
+            SnipLiteSettingsService.EnsureInitialized();
+            await SnipLiteSettingsService.ReloadRunningAsync();
+        }
+        catch (Exception error)
+        {
+            DiagnosticLog.Write($"初始化截图组件设置失败：{error.GetType().Name}。");
+        }
     }
 
     private static async Task WarmUpEverythingRuntimeAsync()

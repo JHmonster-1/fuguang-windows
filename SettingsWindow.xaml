@@ -186,6 +186,72 @@
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Padding" Value="10,0"/>
         </Style>
+        <Style x:Key="SettingsChoiceItemStyle" TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="{StaticResource SettingsPrimaryBrush}"/>
+            <Setter Property="Padding" Value="9,5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="ItemBackground" Background="Transparent"
+                                CornerRadius="5" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ItemBackground" Property="Background" Value="#20FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemBackground" Property="Background" Value="#338B7CF8"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SettingsChoiceStyle" TargetType="ComboBox">
+            <Setter Property="Foreground" Value="{StaticResource SettingsPrimaryBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="ItemContainerStyle" Value="{StaticResource SettingsChoiceItemStyle}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton Focusable="False"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="ChoiceBorder" Background="#16FFFFFF" BorderBrush="#1FFFFFFF"
+                                                BorderThickness="1" CornerRadius="7"/>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="ChoiceBorder" Property="Background" Value="#24FFFFFF"/>
+                                            </Trigger>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="ChoiceBorder" Property="BorderBrush" Value="{StaticResource SettingsAccentBrush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter Margin="9,0,28,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+                            <TextBlock Text="⌄" Margin="0,0,9,0" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" IsHitTestVisible="False"/>
+                            <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   Placement="Bottom" AllowsTransparency="True" Focusable="False">
+                                <Border MinWidth="{TemplateBinding ActualWidth}" Padding="4"
+                                        Background="#252434" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="8">
+                                    <ScrollViewer MaxHeight="216" CanContentScroll="True">
+                                        <ItemsPresenter/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Border Background="#FA0E0E16"
@@ -237,6 +303,9 @@
                             Style="{StaticResource SettingsTabButtonStyle}"
                             Content="截图"
                             Click="ScreenshotTabButton_Click"/>
+                    <Button x:Name="EverythingTabButton" Width="96"
+                            Style="{StaticResource SettingsTabButtonStyle}" Content="文件搜索"
+                            Click="EverythingTabButton_Click"/>
                 </StackPanel>
                 <Border VerticalAlignment="Bottom" Height="1" Background="#14FFFFFF"/>
             </Grid>
@@ -315,8 +384,9 @@
                     <Border Height="1" Margin="0,16,0,0" Background="#14FFFFFF"/>
                 </StackPanel>
 
-                <StackPanel x:Name="ScreenshotSettingsPanel" Visibility="Collapsed">
-                    <TextBlock Text="截图由 SnipLite 提供"
+                <ScrollViewer x:Name="ScreenshotSettingsPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,0,12,18">
+                    <TextBlock Text="截图与 OCR"
                                Foreground="{StaticResource SettingsPrimaryBrush}"
                                FontSize="13"
                                FontWeight="Medium"/>
@@ -415,6 +485,107 @@
                         </Grid>
                     </Border>
                     <Border Height="1" Margin="0,16,0,0" Background="#14FFFFFF"/>
+                        <Border Height="1" Margin="0,16,0,14" Background="#14FFFFFF"/>
+                        <TextBlock Text="截图和录屏" Foreground="{StaticResource SettingsPrimaryBrush}" FontSize="14" FontWeight="SemiBold"/>
+                        <Grid Height="36" Margin="0,4,0,0">
+                            <TextBlock Text="选区自动识别" Foreground="{StaticResource SettingsPrimaryBrush}" FontSize="13" VerticalAlignment="Center"/>
+                            <ComboBox Style="{StaticResource SettingsChoiceStyle}" x:Name="SnipDetect" Width="164" Height="28" HorizontalAlignment="Right" VerticalAlignment="Center" SelectedValuePath="Tag">
+                                <ComboBoxItem Tag="controls" Content="窗口和控件"/>
+                                <ComboBoxItem Tag="windows" Content="仅窗口"/>
+                                <ComboBoxItem Tag="elements" Content="窗口和页面元素"/>
+                            </ComboBox>
+                        </Grid>
+                        <Grid Height="36" Margin="0,4,0,0">
+                            <TextBlock Text="截图工具栏主题" Foreground="{StaticResource SettingsPrimaryBrush}" FontSize="13" VerticalAlignment="Center"/>
+                            <ComboBox Style="{StaticResource SettingsChoiceStyle}" x:Name="SnipTheme" Width="164" Height="28" HorizontalAlignment="Right" VerticalAlignment="Center" SelectedValuePath="Tag">
+                                <ComboBoxItem Tag="auto" Content="跟随系统"/>
+                                <ComboBoxItem Tag="light" Content="浅色"/>
+                                <ComboBoxItem Tag="dark" Content="深色"/>
+                            </ComboBox>
+                        </Grid>
+                        <Grid Height="36" Margin="0,4,0,0">
+                            <TextBlock Text="复制或钉图时同时保存" Foreground="{StaticResource SettingsPrimaryBrush}" FontSize="13" VerticalAlignment="Center"/>
+                            <ToggleButton x:Name="SnipAlsoSave" Style="{StaticResource SettingsToggleStyle}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid Height="36" Margin="0,4,0,0">
+                            <TextBlock Text="截图保存目录" Foreground="{StaticResource SettingsPrimaryBrush}" FontSize="13" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Border Width="310" Height="28" CornerRadius="7" Background="#16FFFFFF">
+                                    <TextBox x:Name="SnipSaveDirectory" Style="{StaticResource SettingsTextBoxStyle}" AutomationProperties.Name="截图保存目录"/>
+                                </Border>
+                                <Button Margin="8,0,0,0" Style="{StaticResource BackButtonStyle}" Content="选择目录" Click="BrowseSnipSave_Click"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Height="36" Margin="0,4,0,0">
+                            <TextBlock Text="文件名包含应用名称" Foreground="{StaticResource SettingsPrimaryBrush}" FontSize="13" VerticalAlignment="Center"/>
+                            <ToggleButton x:Name="SnipAppName" Style="{StaticResource SettingsToggleStyle}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid Height="36" Margin="0,4,0,0">
+                            <TextBlock Text="SnipLite 钉图置顶" Foreground="{StaticResource SettingsPrimaryBrush}" FontSize="13" VerticalAlignment="Center"/>
+                            <ToggleButton x:Name="SnipPinTop" Style="{StaticResource SettingsToggleStyle}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid Height="36" Margin="0,4,0,0">
+                            <TextBlock Text="显示十六进制色值" Foreground="{StaticResource SettingsPrimaryBrush}" FontSize="13" VerticalAlignment="Center"/>
+                            <ToggleButton x:Name="SnipColorHex" Style="{StaticResource SettingsToggleStyle}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid Height="36" Margin="0,4,0,0">
+                            <TextBlock Text="录屏格式" Foreground="{StaticResource SettingsPrimaryBrush}" FontSize="13" VerticalAlignment="Center"/>
+                            <ComboBox Style="{StaticResource SettingsChoiceStyle}" x:Name="SnipRecordFormat" Width="164" Height="28" HorizontalAlignment="Right" VerticalAlignment="Center" SelectedValuePath="Tag">
+                                <ComboBoxItem Tag="mp4" Content="MP4"/>
+                                <ComboBoxItem Tag="wmv" Content="WMV"/>
+                            </ComboBox>
+                        </Grid>
+                        <Grid Height="36" Margin="0,4,0,0">
+                            <TextBlock Text="显示录制边框" Foreground="{StaticResource SettingsPrimaryBrush}" FontSize="13" VerticalAlignment="Center"/>
+                            <ToggleButton x:Name="SnipRecordBorder" Style="{StaticResource SettingsToggleStyle}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid Height="36" Margin="0,4,0,0">
+                            <TextBlock Text="录屏保存目录" Foreground="{StaticResource SettingsPrimaryBrush}" FontSize="13" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Border Width="310" Height="28" CornerRadius="7" Background="#16FFFFFF">
+                                    <TextBox x:Name="SnipRecordDirectory" Style="{StaticResource SettingsTextBoxStyle}" AutomationProperties.Name="录屏保存目录"/>
+                                </Border>
+                                <Button Margin="8,0,0,0" Style="{StaticResource BackButtonStyle}" Content="选择目录" Click="BrowseSnipRecord_Click"/>
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <Button Style="{StaticResource BackButtonStyle}" Content="保存截图设置" Click="SaveSnipSettings_Click"/>
+                            <TextBlock x:Name="SnipSettingsStatus" Margin="12,0,0,0" VerticalAlignment="Center"
+                                       Foreground="{StaticResource SettingsSecondaryBrush}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <StackPanel x:Name="EverythingSettingsPanel" Visibility="Collapsed">
+                    <TextBlock Text="Everything 文件搜索" Foreground="{StaticResource SettingsPrimaryBrush}" FontSize="14" FontWeight="SemiBold"/>
+                    <TextBlock Text="搜索设置用于即用面板，文件索引保存在本机。"
+                               Margin="0,6,0,12" Foreground="{StaticResource SettingsSecondaryBrush}" FontSize="11"/>
+                        <Grid Height="36" Margin="0,4,0,0">
+                            <TextBlock Text="匹配完整路径" Foreground="{StaticResource SettingsPrimaryBrush}" FontSize="13" VerticalAlignment="Center"/>
+                            <ToggleButton x:Name="EverythingMatchPath" Style="{StaticResource SettingsToggleStyle}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid Height="36" Margin="0,4,0,0">
+                            <TextBlock Text="区分大小写" Foreground="{StaticResource SettingsPrimaryBrush}" FontSize="13" VerticalAlignment="Center"/>
+                            <ToggleButton x:Name="EverythingMatchCase" Style="{StaticResource SettingsToggleStyle}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid Height="36" Margin="0,4,0,0">
+                            <TextBlock Text="匹配完整单词" Foreground="{StaticResource SettingsPrimaryBrush}" FontSize="13" VerticalAlignment="Center"/>
+                            <ToggleButton x:Name="EverythingMatchWholeWord" Style="{StaticResource SettingsToggleStyle}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid Height="36" Margin="0,4,0,0">
+                            <TextBlock Text="每次最多显示的结果数" Foreground="{StaticResource SettingsPrimaryBrush}" FontSize="13" VerticalAlignment="Center"/>
+                            <ComboBox Style="{StaticResource SettingsChoiceStyle}" x:Name="EverythingMaxResults" Width="164" Height="28" HorizontalAlignment="Right" VerticalAlignment="Center" SelectedValuePath="Tag">
+                                <ComboBoxItem Tag="25" Content="25 条"/>
+                                <ComboBoxItem Tag="50" Content="50 条"/>
+                                <ComboBoxItem Tag="100" Content="100 条"/>
+                                <ComboBoxItem Tag="200" Content="200 条"/>
+                            </ComboBox>
+                        </Grid>
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button Style="{StaticResource BackButtonStyle}" Content="保存搜索设置" Click="SaveEverythingSettings_Click"/>
+                        <TextBlock x:Name="EverythingSettingsStatus" Margin="12,0,0,0" VerticalAlignment="Center"
+                                   Foreground="{StaticResource SettingsSecondaryBrush}" TextWrapping="Wrap"/>
+                    </StackPanel>
                 </StackPanel>
             </Grid>
         </Grid>
