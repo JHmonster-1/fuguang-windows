@@ -1,5 +1,5 @@
 #define AppName "即用"
-#define AppVersion "1.0.14"
+#define AppVersion "1.0.15"
 #define AppExeName "Jiyong.Spike.exe"
 
 [Setup]
@@ -23,6 +23,7 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
+AppMutex=JiyongSpike.SingleInstance
 CloseApplications=yes
 RestartApplications=no
 MinVersion=10.0.17763
@@ -84,20 +85,20 @@ begin
     OwnedValue) and (OwnedValue = 1);
 end;
 
-function BundledEverythingIsRunning(const Wmi: Variant;
-  const EnginePath: String): Boolean;
+function InstalledProcessIsRunning(const Wmi: Variant;
+  const ProcessName, ExecutablePath: String): Boolean;
 var
   Processes, Process: Variant;
   I: Integer;
 begin
   Result := False;
   Processes := Wmi.ExecQuery(
-    'SELECT ExecutablePath FROM Win32_Process WHERE Name = ''Everything.exe''');
+    'SELECT ExecutablePath FROM Win32_Process WHERE Name = ''' + ProcessName + '''');
   for I := 0 to Processes.Count - 1 do
   begin
     Process := Processes.ItemIndex(I);
     if not VarIsNull(Process.ExecutablePath) then
-      if CompareText(Process.ExecutablePath, EnginePath) = 0 then
+      if CompareText(Process.ExecutablePath, ExecutablePath) = 0 then
       begin
         Result := True;
         Exit;
@@ -112,7 +113,7 @@ var
 begin
   for I := 1 to 40 do
   begin
-    if not BundledEverythingIsRunning(Wmi, EnginePath) then
+    if not InstalledProcessIsRunning(Wmi, 'Everything.exe', EnginePath) then
       Exit;
     Sleep(250);
   end;
@@ -127,7 +128,7 @@ begin
   // Give the client time to honour -exit before stopping a stuck bundled process.
   for I := 1 to 8 do
   begin
-    if not BundledEverythingIsRunning(Wmi, EnginePath) then
+    if not InstalledProcessIsRunning(Wmi, 'Everything.exe', EnginePath) then
       Exit;
     Sleep(250);
   end;
@@ -196,7 +197,7 @@ begin
     WaitForEverythingServiceToStop(Wmi);
   end;
 
-  if BundledEverythingIsRunning(Wmi, EnginePath) then
+  if InstalledProcessIsRunning(Wmi, 'Everything.exe', EnginePath) then
   begin
     if not Exec(EnginePath, '-exit', EngineDirectory,
        SW_HIDE, ewWaitUntilTerminated, ResultCode) then
@@ -271,10 +272,32 @@ begin
   end;
 end;
 
+procedure WaitForJiyongExit;
+var
+  Locator, Wmi: Variant;
+  ExecutablePath: String;
+  I: Integer;
+begin
+  // The mutex is released during WPF shutdown, shortly before the process unloads its DLLs.
+  ExecutablePath := ExpandConstant('{app}\{#AppExeName}');
+  Locator := CreateOleObject('WbemScripting.SWbemLocator');
+  Wmi := Locator.ConnectServer('.', 'root\CIMV2');
+  for I := 1 to 40 do
+  begin
+    if not InstalledProcessIsRunning(Wmi, '{#AppExeName}', ExecutablePath) then
+      Exit;
+    Sleep(250);
+  end;
+  RaiseException('即用还在后台运行。请右键任务栏托盘中的即用图标，选择「退出」后重试卸载。');
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
+  begin
+    WaitForJiyongExit;
     StopBundledEverything;
+  end;
   if CurUninstallStep = usPostUninstall then
   begin
     RegDeleteValue(HKLM, JiyongRegistryKey, ManagedServiceValueName);

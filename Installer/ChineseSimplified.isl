@@ -69,8 +69,8 @@ WinVersionTooLowError=此程序需要 %1 版本 %2 或更高。
 WinVersionTooHighError=此程序不能安装于 %1 版本 %2 或更高。
 AdminPrivilegesRequired=在安装此程序时您必须以管理员身份登录。
 PowerUserPrivilegesRequired=在安装此程序时您必须以管理员身份或高级用户组身份登录。
-SetupAppRunningError=安装程序检测到 %1 当前正在运行。%n%n请先关闭正在运行的程序，然后点击“确定”继续，或点击“取消”退出。
-UninstallAppRunningError=卸载程序检测到 %1 当前正在运行。%n%n请先关闭正在运行的程序，然后点击“确定”继续，或点击“取消”退出。
+SetupAppRunningError=安装程序检测到 %1 当前正在运行。%n%n请右键任务栏托盘中的即用图标，选择“退出”。退出后点击“确定”继续，或点击“取消”退出。
+UninstallAppRunningError=卸载程序检测到 %1 当前正在运行。%n%n请右键任务栏托盘中的即用图标，选择“退出”。退出后点击“确定”继续，或点击“取消”退出。
 
 ; *** Startup questions
 PrivilegesRequiredOverrideTitle=选择安装程序安装模式
