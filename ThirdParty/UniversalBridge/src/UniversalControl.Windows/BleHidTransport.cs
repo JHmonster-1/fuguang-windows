@@ -43,6 +43,7 @@ public sealed class BleHidTransport : IHidTransport, IAsyncDisposable
     private volatile HashSet<string> _readyTargets = new(StringComparer.OrdinalIgnoreCase);
     private volatile PeerInfo[] _peers = [];
     private long _snapshotAt, _stateRevision;
+    private string? _lastHidDiagnostic;
     public string Status { get; private set; } = L.T("停止中");
     private string? _adapterSummary;
     public string AdapterSummary { get => _adapterSummary ?? L.T("未確認"); private set => _adapterSummary = value; }
@@ -233,22 +234,38 @@ public sealed class BleHidTransport : IHidTransport, IAsyncDisposable
         if (_disposed) return;
         if (wait) await _refresh.WaitAsync(_stop.Token);
         else if (!await _refresh.WaitAsync(0)) return;
+        int keyboardCount = 0, mouseCount = 0, activeCount = 0, resolvedCount = 0, missingCount = 0;
+        string? errorType = null;
         try
         {
             var revision = Interlocked.Read(ref _stateRevision);
-            var clients = (_keyboard?.SubscribedClients ?? []).Concat(_mouse?.SubscribedClients ?? []).ToArray();
+            var keyboardClients = _keyboard?.SubscribedClients ?? [];
+            var mouseClients = _mouse?.SubscribedClients ?? [];
+            keyboardCount = keyboardClients.Count;
+            mouseCount = mouseClients.Count;
+            var clients = keyboardClients.Concat(mouseClients).ToArray();
             var sessions = clients.Select(client => client.Session).Distinct().ToArray();
             foreach (var session in sessions)
                 ObserveSession(session);
             foreach (var session in _sessions.Keys)
                 if (!sessions.Contains(session) && session.SessionStatus == GattSessionStatus.Closed && _sessions.TryRemove(session, out _)) session.SessionStatusChanged -= SessionChanged;
-            foreach (var id in _sessions.Keys
-                         .Where(session => session.SessionStatus == GattSessionStatus.Active)
-                         .Select(session => session.DeviceId.Id).Distinct(StringComparer.OrdinalIgnoreCase))
+            var activeIds = _sessions.Keys.Where(session => session.SessionStatus == GattSessionStatus.Active)
+                .Select(session => session.DeviceId.Id).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            activeCount = activeIds.Length;
+            foreach (var id in activeIds)
             {
-                if (_devices.TryGetValue(id, out var existing) && existing.ConnectionStatus == BluetoothConnectionStatus.Connected) continue;
+                if (_devices.TryGetValue(id, out var existing) && existing.ConnectionStatus == BluetoothConnectionStatus.Connected)
+                {
+                    resolvedCount++;
+                    continue;
+                }
                 var device = await BluetoothLEDevice.FromIdAsync(id).AsTask(_stop.Token).WaitAsync(TimeSpan.FromSeconds(5));
-                if (device is null) continue;
+                if (device is null)
+                {
+                    missingCount++;
+                    continue;
+                }
+                resolvedCount++;
                 if (_disposed) { device.Dispose(); return; }
                 if (!ReferenceEquals(existing, device)) device.ConnectionStatusChanged += DeviceChanged;
                 _devices[id] = device;
@@ -256,9 +273,27 @@ public sealed class BleHidTransport : IHidTransport, IAsyncDisposable
             }
             UpdateSnapshots(revision);
         }
-        catch (Exception ex) when (!_disposed) { Log?.Invoke(L.T("接続状態の取得失敗: ") + ex.Message); }
+        catch (Exception ex) when (!_disposed)
+        {
+            errorType = $"{ex.GetType().Name} (0x{ex.HResult:X8})";
+            Log?.Invoke(L.T("接続状態の取得失敗: ") + ex.Message);
+        }
         catch (OperationCanceledException) when (_disposed) { }
-        finally { _refresh.Release(); if (!_disposed) Changed?.Invoke(); }
+        finally
+        {
+            if (_enabled && !_disposed)
+            {
+                var diagnostic = $"HID 诊断 | 键盘订阅={keyboardCount} 鼠标订阅={mouseCount} 活动设备={activeCount} "
+                    + $"已解析={resolvedCount} 解析为空={missingCount} 错误={errorType ?? "无"}";
+                if (!string.Equals(_lastHidDiagnostic, diagnostic, StringComparison.Ordinal))
+                {
+                    _lastHidDiagnostic = diagnostic;
+                    Log?.Invoke(diagnostic);
+                }
+            }
+            _refresh.Release();
+            if (!_disposed) Changed?.Invoke();
+        }
     }
     private void SessionChanged(GattSession sender, GattSessionStatusChangedEventArgs args)
     { if (_disposed) return; InvalidateReadiness(); _ = RefreshPeersAsync(); }

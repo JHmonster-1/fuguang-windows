@@ -1,5 +1,5 @@
 #define AppName "即用"
-#define AppVersion "1.0.15"
+#define AppVersion "1.0.16"
 #define AppExeName "Jiyong.Spike.exe"
 
 [Setup]
