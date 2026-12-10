@@ -1,10 +1,10 @@
-name: 即用 V1.0.16
+name: 即用 V1.0.17
 
 on:
   push:
     branches: [main]
     paths:
-      - .github/workflows/release-v1.0.16.yml
+      - .github/workflows/release-v1.0.17.yml
       - Installer/build-installer.ps1
       - ThirdParty/SnipLite/jiyong-toolbar.patch
       - ThirdParty/UniversalBridge/**
@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-v1.0.16
+  group: release-v1.0.17
   cancel-in-progress: false
 
 jobs:
@@ -49,7 +49,7 @@ jobs:
       - name: Verify uninstall and reinstall
         shell: pwsh
         run: |
-          $installer = (Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.16.exe').ProviderPath
+          $installer = (Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.17.exe').ProviderPath
           $installDir = Join-Path $env:RUNNER_TEMP 'JiyongReinstall'
           $installArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/RESTARTEXITCODE=3010', "/DIR=""$installDir""")
           $first = Start-Process -FilePath $installer -ArgumentList $installArgs -Wait -PassThru
@@ -110,13 +110,13 @@ jobs:
           }
           $second = Start-Process -FilePath $installer -ArgumentList $installArgs -Wait -PassThru
           if ($second.ExitCode -ne 0) { throw "免重启重装失败，退出代码 $($second.ExitCode)。" }
-      - name: Publish V1.0.16
+      - name: Publish V1.0.17
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $installer = Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.16.exe'
-          $asset = Join-Path (Split-Path -Parent $installer.ProviderPath) 'Jiyong-Setup-V1.0.16.exe'
+          $installer = Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.17.exe'
+          $asset = Join-Path (Split-Path -Parent $installer.ProviderPath) 'Jiyong-Setup-V1.0.17.exe'
           Copy-Item -LiteralPath $installer.ProviderPath -Destination $asset
-          gh release create V1.0.16 "$asset" --target "$env:GITHUB_SHA" --title "即用 Windows x64 安装程序 V1.0.16" --notes "增加 iPad 键鼠 HID 诊断日志，记录订阅数、活动设备和设备解析结果。"
+          gh release create V1.0.17 "$asset" --target "$env:GITHUB_SHA" --title "即用 Windows x64 安装程序 V1.0.17" --notes "优化 iPad 配对引导，提醒两端确认，并分别显示键盘和鼠标连接状态。"
           if ($LASTEXITCODE -ne 0) { throw "GitHub Release 发布失败。" }

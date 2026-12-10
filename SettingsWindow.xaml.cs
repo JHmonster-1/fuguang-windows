@@ -34,6 +34,7 @@ public partial class SettingsWindow : Window
         _settings = settings;
         _settingsService = settingsService;
         _ipadInput = ipadInput;
+        IpadComputerName.Text = $"这台电脑：{Environment.MachineName}";
         _ipadInput.Changed += IpadStateChanged;
         Closed += (_, _) =>
         {
@@ -235,7 +236,7 @@ public partial class SettingsWindow : Window
         var options = peers.Select(peer => new IpadPeerOption(peer.Id, peer.Name, peer.Readiness))
             .Concat(_ipadInput.PairedPeers
                 .Where(device => !peers.Any(peer => string.Equals(peer.Id, device.Id, StringComparison.OrdinalIgnoreCase)))
-                .Select(device => new IpadPeerOption(device.Id, device.Name, "已配对，等待键鼠连接")))
+                .Select(device => new IpadPeerOption(device.Id, device.Name, "Windows 已记录配对，等待键鼠连接")))
             .ToArray();
         var selectedOption = options.FirstOrDefault(device =>
             string.Equals(device.Id, controller?.SelectedPeerId, StringComparison.OrdinalIgnoreCase));
@@ -287,13 +288,24 @@ public partial class SettingsWindow : Window
         IpadSensitivity.IsEnabled = IpadSaveButton.IsEnabled;
         IpadConnectionStatus.Text = _ipadError ?? (controller switch
         {
-            null => "先点「开始连接」，再从 iPad 的蓝牙设置配对。",
+            null => "先点「开始配对」，再从 iPad 发起配对。若这台 iPad 已经配对，可以直接连接电脑。",
             _ when !controller.Transport.Publishing || remote => controller.Message,
-            _ when options.Length == 0 => "正在等待设备。请从 iPad 的蓝牙设置连接这台电脑，再点「刷新设备」。",
-            _ when selectedOption is not null && selected?.Ready != true =>
-                "设备已选中，但键鼠通道还未就绪。请在 iPad 的蓝牙设置里断开后重连，再刷新设备。",
-            _ => controller.Message
+            _ when options.Length == 0 =>
+                "正在广播。请在 iPad 的蓝牙设置中点电脑名称，并完成 iPad 和 Windows 上出现的配对提示。",
+            _ when selectedOption is null =>
+                "请从列表中选择要控制的 iPad。如果两端仍有配对提示，请先完成确认。",
+            _ when selected?.Ready == true =>
+                "键鼠通道已就绪。现在可以切换到 iPad。",
+            _ when selected is { Paired: false } =>
+                "配对尚未完成。请查看 Windows 的蓝牙通知和 iPad 的配对弹窗，完成两端确认。",
+            _ when selected is { Suspended: true } =>
+                "iPad 暂停了键鼠连接。请解锁 iPad，等键鼠通道恢复。",
+            _ =>
+                "还在等待键鼠连接。请确认两端没有待处理的配对提示，并在 iPad 的蓝牙设置中确认电脑显示「已连接」。"
         });
+        IpadChannelStatus.Visibility = selectedOption is null ? Visibility.Collapsed : Visibility.Visible;
+        IpadChannelStatus.Text = $"键盘：{(selected?.Keyboard == true ? "已就绪" : "等待连接")}　"
+            + $"鼠标：{(selected?.Mouse == true ? "已就绪" : "等待连接")}";
         if (controller is not null)
         {
             IpadHotkeyHelp.Text = $"{controller.ActivationShortcut}  ·  {controller.ReturnShortcutText}";
