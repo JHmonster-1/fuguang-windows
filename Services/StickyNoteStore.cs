@@ -1,0 +1,133 @@
+using System.Text.Json;
+using System.Windows.Media.Imaging;
+
+namespace Jiyong.Spike.Services;
+
+internal sealed record StickyNote(Guid Id, DateTimeOffset CreatedAt, string Markdown = "", bool Topmost = true)
+{
+    internal string Title
+    {
+        get
+        {
+            var first = Markdown.Split('\n').FirstOrDefault(line => !string.IsNullOrWhiteSpace(line))?.Trim();
+            if (string.IsNullOrEmpty(first)) return "空白便签";
+            if (first.StartsWith("![", StringComparison.Ordinal)) return "图片便签";
+            return first.Length <= 36 ? first : first[..36] + "…";
+        }
+    }
+}
+
+internal sealed class StickyNoteStore
+{
+    internal const int DefaultLimit = 20;
+    internal const int MaximumLimit = 100;
+    private readonly string _directory;
+    private readonly string _indexPath;
+    private List<StickyNote> _notes;
+
+    public StickyNoteStore()
+    {
+        _directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "JiyongSpike", "StickyNotes");
+        _indexPath = Path.Combine(_directory, "notes.json");
+        _notes = File.Exists(_indexPath)
+            ? JsonSerializer.Deserialize<List<StickyNote>>(File.ReadAllText(_indexPath))
+                ?? throw new InvalidDataException("无法读取已保存的便签。")
+            : [];
+    }
+
+    internal IEnumerable<StickyNote> NewestFirst => _notes.AsEnumerable().Reverse();
+
+    internal (StickyNote Note, IReadOnlyList<Guid> Evicted) Create(int limit)
+    {
+        limit = Math.Clamp(limit, 1, MaximumLimit);
+        var note = new StickyNote(Guid.NewGuid(), DateTimeOffset.UtcNow);
+        var evicted = _notes.Take(Math.Max(0, _notes.Count + 1 - limit)).Select(item => item.Id).ToArray();
+        Commit([.. _notes.Skip(evicted.Length), note]);
+        foreach (var id in evicted)
+        {
+            try
+            {
+                var images = ImageDirectory(id);
+                if (Directory.Exists(images)) Directory.Delete(images, recursive: true);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                DiagnosticLog.Write($"清理已淘汰的便签图片失败：{error.GetType().Name}。");
+            }
+        }
+        return (note, evicted);
+    }
+
+    internal void Update(StickyNote note)
+    {
+        var index = _notes.FindIndex(item => item.Id == note.Id);
+        if (index < 0 || _notes[index] == note) return;
+        var next = new List<StickyNote>(_notes) { [index] = note };
+        Commit(next);
+    }
+
+    internal string SaveImage(Guid noteId, BitmapSource bitmap)
+    {
+        if (!_notes.Any(item => item.Id == noteId))
+        {
+            throw new InvalidOperationException("这条便签已被新的便签替换。");
+        }
+
+        var name = $"{Guid.NewGuid():N}.png";
+        var directory = ImageDirectory(noteId);
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, name);
+        var temporary = path + ".tmp";
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
+            {
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                encoder.Save(stream);
+                stream.Flush(flushToDisk: true);
+            }
+            File.Move(temporary, path);
+            return "images/" + name;
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+
+    internal string? GetImagePath(Guid noteId, string? url)
+    {
+        const string prefix = "images/";
+        if (url is null || !url.StartsWith(prefix, StringComparison.Ordinal)
+            || url.Length != prefix.Length + 36 || !url.EndsWith(".png", StringComparison.Ordinal)
+            || !Guid.TryParseExact(url.AsSpan(prefix.Length, 32), "N", out var image))
+        {
+            return null;
+        }
+        return Path.Combine(ImageDirectory(noteId), $"{image:N}.png");
+    }
+
+    private string ImageDirectory(Guid id) => Path.Combine(_directory, id.ToString("N"));
+
+    private void Commit(List<StickyNote> next)
+    {
+        Directory.CreateDirectory(_directory);
+        var temporary = _indexPath + ".tmp";
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(stream, next);
+                stream.Flush(flushToDisk: true);
+            }
+            File.Move(temporary, _indexPath, overwrite: true);
+            _notes = next;
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+}

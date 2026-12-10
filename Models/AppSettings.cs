@@ -9,6 +9,7 @@ public sealed class AppSettings
     public FunctionBindingSettings FunctionBindings { get; set; } = new();
     public GeneralSettings General { get; set; } = new();
     public ScreenshotSettings Screenshot { get; set; } = new();
+    public int StickyNoteLimit { get; set; } = Services.StickyNoteStore.DefaultLimit;
     public EverythingSettings Everything { get; set; } = new();
     public SearchUsageSettings SearchUsage { get; set; } = new();
 }
@@ -54,6 +55,7 @@ public static class FunctionIds
 {
     public const string Screenshot = "Screenshot";
     public const string ScreenshotTranslation = "ScreenshotTranslation";
+    public const string StickyNote = "StickyNote";
     public const string PinClipboard = "PinClipboard";
     public const string ShowDesktop = "ShowDesktop";
     public const string OpenFolder = "OpenFolder";

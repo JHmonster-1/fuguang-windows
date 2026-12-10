@@ -1,10 +1,10 @@
-name: 即用 V1.0.19
+name: 即用 V1.0.20
 
 on:
   push:
     branches: [main]
     paths:
-      - .github/workflows/release-v1.0.19.yml
+      - .github/workflows/release-v1.0.20.yml
       - Installer/build-installer.ps1
       - ThirdParty/SnipLite/jiyong-toolbar.patch
       - ThirdParty/UniversalBridge/**
@@ -12,6 +12,9 @@ on:
       - SettingsWindow.xaml.cs
       - SettingsWindow.xaml
       - Jiyong.Spike.csproj
+      - StickyNoteWindow.xaml
+      - StickyNoteWindow.xaml.cs
+      - Services/StickyNoteStore.cs
       - Installer/即用.iss
   workflow_dispatch:
 
@@ -19,7 +22,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-v1.0.19
+  group: release-v1.0.20
   cancel-in-progress: false
 
 jobs:
@@ -49,7 +52,7 @@ jobs:
       - name: Verify uninstall and reinstall
         shell: pwsh
         run: |
-          $installer = (Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.19.exe').ProviderPath
+          $installer = (Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.20.exe').ProviderPath
           $installDir = Join-Path $env:RUNNER_TEMP 'JiyongReinstall'
           $installArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/RESTARTEXITCODE=3010', "/DIR=""$installDir""")
           $first = Start-Process -FilePath $installer -ArgumentList $installArgs -Wait -PassThru
@@ -110,13 +113,13 @@ jobs:
           }
           $second = Start-Process -FilePath $installer -ArgumentList $installArgs -Wait -PassThru
           if ($second.ExitCode -ne 0) { throw "免重启重装失败，退出代码 $($second.ExitCode)。" }
-      - name: Publish V1.0.19
+      - name: Publish V1.0.20
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $installer = Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.19.exe'
-          $asset = Join-Path (Split-Path -Parent $installer.ProviderPath) 'Jiyong-Setup-V1.0.19.exe'
+          $installer = Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.20.exe'
+          $asset = Join-Path (Split-Path -Parent $installer.ProviderPath) 'Jiyong-Setup-V1.0.20.exe'
           Copy-Item -LiteralPath $installer.ProviderPath -Destination $asset
-          gh release create V1.0.19 "$asset" --target "$env:GITHUB_SHA" --title "即用 Windows x64 安装程序 V1.0.19" --notes "iPhone 和 iPad 的鼠标滚轮方向反转。Alt+1 切到 Apple 设备、Alt+2 返回 Windows，返回后保持蓝牙连接。"
+          gh release create V1.0.20 "$asset" --target "$env:GITHUB_SHA" --title "即用 Windows x64 安装程序 V1.0.20" --notes "新增置顶便签，支持 Markdown、粘贴图片、同时打开多张及按上限淘汰最早便签。"
           if ($LASTEXITCODE -ne 0) { throw "GitHub Release 发布失败。" }

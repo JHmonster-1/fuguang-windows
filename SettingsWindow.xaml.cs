@@ -33,6 +33,7 @@ public partial class SettingsWindow : Window
         }
         _settings = settings;
         _settingsService = settingsService;
+        StickyNoteLimitInput.Text = Math.Clamp(_settings.StickyNoteLimit, 1, StickyNoteStore.MaximumLimit).ToString(CultureInfo.InvariantCulture);
         _ipadInput = ipadInput;
         IpadComputerName.Text = $"这台电脑：{Environment.MachineName}";
         _ipadInput.Changed += IpadStateChanged;
@@ -71,11 +72,39 @@ public partial class SettingsWindow : Window
 
     internal void ShowIpadSettings() => SelectTab(IpadTabButton);
 
+    private void StickyNoteTabButton_Click(object sender, RoutedEventArgs e) => SelectTab(StickyNoteTabButton);
+
+    private void SaveStickyNoteLimit_Click(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(StickyNoteLimitInput.Text.Trim(), out var limit)
+            || limit < 1 || limit > StickyNoteStore.MaximumLimit)
+        {
+            StickyNoteSettingsStatus.Text = $"请输入 1 到 {StickyNoteStore.MaximumLimit} 之间的整数。";
+            return;
+        }
+
+        var previous = _settings.StickyNoteLimit;
+        _settings.StickyNoteLimit = limit;
+        try
+        {
+            SaveSettings("便签保存数量");
+            StickyNoteSettingsStatus.Text = "已保存，下次新建便签时生效。";
+        }
+        catch (Exception error)
+        {
+            _settings.StickyNoteLimit = previous;
+            DiagnosticLog.Write($"保存便签设置失败：{error.GetType().Name}。");
+            StickyNoteSettingsStatus.Text = "保存失败，请重试。";
+        }
+    }
+
     private void SelectTab(Button active)
     {
         GeneralSettingsPanel.Visibility = active == GeneralTabButton ? Visibility.Visible : Visibility.Collapsed;
         ScreenshotSettingsPanel.Visibility = active == ScreenshotTabButton ? Visibility.Visible : Visibility.Collapsed;
         EverythingSettingsPanel.Visibility = active == EverythingTabButton ? Visibility.Visible : Visibility.Collapsed;
+        StickyNoteSettingsPanel.Visibility = active == StickyNoteTabButton ? Visibility.Visible : Visibility.Collapsed;
+        StickyNoteTabButton.Tag = active == StickyNoteTabButton ? "Active" : null;
         IpadSettingsPanel.Visibility = active == IpadTabButton ? Visibility.Visible : Visibility.Collapsed;
         IpadTabButton.Tag = active == IpadTabButton ? "Active" : null;
         GeneralTabButton.Tag = active == GeneralTabButton ? "Active" : null;

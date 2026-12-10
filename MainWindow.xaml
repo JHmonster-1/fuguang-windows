@@ -707,6 +707,13 @@
                            Style="{StaticResource KeyLabelStyle}"/>
             </Grid>
         </DataTemplate>
+        <DataTemplate x:Key="StickyNoteKeyContentTemplate">
+            <Grid Width="65" Height="65">
+                <Path Width="23" Height="23" Stretch="Uniform" Stroke="#E8E6F4" StrokeThickness="1.6"
+                      StrokeLineJoin="Round" Data="M 4,3 L 20,3 20,14 14,20 4,20 Z M 14,20 L 14,14 20,14 M 7,7 L 16,7 M 7,11 L 13,11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding}" Style="{StaticResource KeyLabelStyle}"/>
+            </Grid>
+        </DataTemplate>
         <DataTemplate x:Key="PinClipboardKeyContentTemplate">
             <Grid Width="65" Height="65">
                 <svgc:SvgViewbox Width="27"
@@ -1378,7 +1385,7 @@
                StaysOpen="False"
                Closed="BindingPopup_Closed">
             <Border Width="232"
-                    Height="477"
+                    Height="515"
                     Background="#FA0E0E16"
                     BorderBrush="#14FFFFFF"
                     BorderThickness="1"
@@ -1396,6 +1403,7 @@
                         <RowDefinition Height="42"/>
                         <RowDefinition Height="84"/>
                         <RowDefinition Height="99"/>
+                        <RowDefinition Height="38"/>
                         <RowDefinition Height="38"/>
                         <RowDefinition Height="38"/>
                         <RowDefinition Height="38"/>
@@ -1546,7 +1554,17 @@
                         </StackPanel>
                     </Button>
 
-                    <Button Grid.Row="7"
+                    <Button x:Name="StickyNoteToolButton" Grid.Row="7"
+                            Style="{StaticResource PopupRowButtonStyle}" Tag="StickyNote" ToolTip="便签"
+                            Click="SelectToolButton_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Width="16" Height="16" Stretch="Uniform" Stroke="#E8E6F4" StrokeThickness="1.4"
+                                  StrokeLineJoin="Round" Data="M 4,3 L 20,3 20,14 14,20 4,20 Z M 14,20 L 14,14 20,14 M 7,7 L 16,7 M 7,11 L 13,11" VerticalAlignment="Center"/>
+                            <TextBlock Text="便签" Margin="11,0,0,0" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button Grid.Row="8"
                             Margin="0,14,0,0"
                             Style="{StaticResource PopupActionButtonStyle}"
                             Content="保存绑定"

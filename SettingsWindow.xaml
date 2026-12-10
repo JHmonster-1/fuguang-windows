@@ -309,6 +309,9 @@
                     <Button x:Name="IpadTabButton" Width="92"
                             Style="{StaticResource SettingsTabButtonStyle}" Content="iPad 键鼠"
                             Click="IpadTabButton_Click"/>
+                    <Button x:Name="StickyNoteTabButton" Width="70"
+                            Style="{StaticResource SettingsTabButtonStyle}" Content="便签"
+                            Click="StickyNoteTabButton_Click"/>
                 </StackPanel>
                 <Border VerticalAlignment="Bottom" Height="1" Background="#14FFFFFF"/>
             </Grid>
@@ -662,6 +665,23 @@
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
+                <StackPanel x:Name="StickyNoteSettingsPanel" Visibility="Collapsed">
+                    <TextBlock Text="便签保存数量" FontSize="14" FontWeight="SemiBold"
+                               Foreground="{StaticResource SettingsPrimaryBrush}"/>
+                    <TextBlock Margin="0,6,0,14" TextWrapping="Wrap" FontSize="12"
+                               Foreground="{StaticResource SettingsSecondaryBrush}"
+                               Text="新建便签超过上限时，会删除最早创建的便签及其中的图片。关闭窗口只会保存文字和图片。"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="100" Height="29" Background="#16FFFFFF" CornerRadius="7">
+                            <TextBox x:Name="StickyNoteLimitInput" Style="{StaticResource SettingsTextBoxStyle}"
+                                     AutomationProperties.Name="便签保存数量"/>
+                        </Border>
+                        <Button Margin="8,0,0,0" Style="{StaticResource BackButtonStyle}"
+                                Content="保存" Click="SaveStickyNoteLimit_Click"/>
+                        <TextBlock x:Name="StickyNoteSettingsStatus" Margin="8,0,0,0" VerticalAlignment="Center"
+                                   Foreground="{StaticResource SettingsSecondaryBrush}"/>
+                    </StackPanel>
+                </StackPanel>
             </Grid>
         </Grid>
     </Border>

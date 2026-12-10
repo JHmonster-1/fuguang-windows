@@ -35,6 +35,8 @@ public partial class MainWindow : Window
 
     private IpadInputService? _ipadInput;
     private bool _exiting;
+    private StickyNoteStore? _stickyNotes;
+    private readonly Dictionary<Guid, StickyNoteWindow> _openStickyNotes = new();
     private readonly BaiduImageTranslationService _imageTranslationService = new();
     private readonly SettingsService _settingsService = new();
     private readonly EverythingSearchService _everythingSearchService = new();
@@ -233,6 +235,11 @@ public partial class MainWindow : Window
         menu.Items.Add("打开即用", null, (_, _) => Dispatcher.Invoke(ShowPanel));
         menu.Items.Add("区域截图", null, (_, _) => Dispatcher.InvokeAsync(() => BeginScreenshotAsync()));
         menu.Items.Add("截图翻译", null, (_, _) => Dispatcher.InvokeAsync(() => BeginScreenshotAsync(translate: true)));
+        menu.Items.Add("新建便签", null, (_, _) => Dispatcher.Invoke(CreateStickyNote));
+        var noteHistory = new Forms.ToolStripMenuItem("便签历史");
+        noteHistory.DropDownItems.Add("没有已保存的便签");
+        noteHistory.DropDownOpening += (_, _) => Dispatcher.Invoke(() => LoadStickyNoteHistory(noteHistory));
+        menu.Items.Add(noteHistory);
         menu.Items.Add("钉住剪贴板", null, (_, _) => Dispatcher.Invoke(PinClipboardContent));
         menu.Items.Add("回到桌面", null, (_, _) => Dispatcher.InvokeAsync(ShowDesktopAsync));
         menu.Items.Add("iPad 键鼠", null, (_, _) => Dispatcher.Invoke(() => OpenSettings(ipad: true)));
@@ -247,6 +254,78 @@ public partial class MainWindow : Window
             ContextMenuStrip = menu
         };
         _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(ShowPanel);
+    }
+
+    private void CreateStickyNote()
+    {
+        try
+        {
+            CloseBindingPopups();
+            _hotkeyService?.UnregisterPanelKeys();
+            if (IsVisible) Hide();
+            _stickyNotes ??= new StickyNoteStore();
+            var (note, evicted) = _stickyNotes.Create(_settings.StickyNoteLimit);
+            foreach (var id in evicted)
+            {
+                if (_openStickyNotes.TryGetValue(id, out var window)) window.CloseEvicted();
+            }
+            ShowStickyNote(note, evicted.Count);
+        }
+        catch (Exception error)
+        {
+            DiagnosticLog.Write($"新建便签失败：{error.GetType().Name}。");
+            _trayIcon?.ShowBalloonTip(2000, "即用", "无法新建便签，请检查本地存储。", Forms.ToolTipIcon.Warning);
+        }
+    }
+
+    private void LoadStickyNoteHistory(Forms.ToolStripMenuItem menu)
+    {
+        // Removing an item does not dispose the click handler or its captured document.
+        foreach (var item in menu.DropDownItems.Cast<Forms.ToolStripItem>().ToArray())
+        {
+            item.Dispose();
+        }
+        menu.DropDownItems.Clear();
+
+        try
+        {
+            _stickyNotes ??= new StickyNoteStore();
+            foreach (var note in _stickyNotes.NewestFirst)
+            {
+                var label = $"{note.CreatedAt.ToLocalTime():MM-dd HH:mm}  {note.Title}".Replace("&", "&&");
+                menu.DropDownItems.Add(label, null, (_, _) => Dispatcher.Invoke(() => ShowStickyNote(note, 0)));
+            }
+            if (menu.DropDownItems.Count == 0)
+                menu.DropDownItems.Add("没有已保存的便签").Enabled = false;
+        }
+        catch (Exception error)
+        {
+            DiagnosticLog.Write($"读取便签历史失败：{error.GetType().Name}。");
+            menu.DropDownItems.Add("无法读取便签历史").Enabled = false;
+        }
+    }
+
+    private void ShowStickyNote(StickyNote note, int evictedCount)
+    {
+        if (_openStickyNotes.TryGetValue(note.Id, out var existing))
+        {
+            existing.Activate();
+            return;
+        }
+
+        var window = new StickyNoteWindow(_stickyNotes!, note, evictedCount);
+        MoveWindowToCursorScreen(window, (_openStickyNotes.Count % 5) * 22);
+        _openStickyNotes.Add(note.Id, window);
+        window.Closed += (_, _) => _openStickyNotes.Remove(note.Id);
+        try
+        {
+            window.Show();
+        }
+        catch
+        {
+            _openStickyNotes.Remove(note.Id);
+            throw;
+        }
     }
 
     private static System.Drawing.Icon? LoadBrandTrayIcon()
@@ -372,7 +451,9 @@ public partial class MainWindow : Window
             DispatcherPriority.Input);
     }
 
-    private void CenterPanelOnCursorScreen()
+    private void CenterPanelOnCursorScreen() => MoveWindowToCursorScreen(this);
+
+    private static void MoveWindowToCursorScreen(Window window, int offset = 0)
     {
         try
         {
@@ -415,12 +496,14 @@ public partial class MainWindow : Window
                 DiagnosticLog.Write("当前系统缺少显示器 DPI 接口，使用 96 DPI 定位面板。");
             }
 
-            var panelWidth = Math.Max(1, (int)Math.Round(Width * dpiX / 96d));
-            var panelHeight = Math.Max(1, (int)Math.Round(Height * dpiY / 96d));
+            var panelWidth = Math.Max(1, (int)Math.Round(window.Width * dpiX / 96d));
+            var panelHeight = Math.Max(1, (int)Math.Round(window.Height * dpiY / 96d));
             var workArea = monitorInfo.WorkArea;
             var left = workArea.Left + Math.Max(0, (workArea.Right - workArea.Left - panelWidth) / 2);
             var top = workArea.Top + Math.Max(0, (workArea.Bottom - workArea.Top - panelHeight) / 2);
-            var handle = new WindowInteropHelper(this).EnsureHandle();
+            left = Math.Min(left + offset, Math.Max(workArea.Left, workArea.Right - panelWidth));
+            top = Math.Min(top + offset, Math.Max(workArea.Top, workArea.Bottom - panelHeight));
+            var handle = new WindowInteropHelper(window).EnsureHandle();
 
             if (!SetWindowPos(
                     handle,
@@ -590,6 +673,9 @@ public partial class MainWindow : Window
     {
         switch (functionId)
         {
+            case FunctionIds.StickyNote:
+                CreateStickyNote();
+                break;
             case FunctionIds.PinClipboard:
                 _hotkeyService?.UnregisterPanelKeys();
                 Hide();
@@ -799,6 +885,7 @@ public partial class MainWindow : Window
         {
             FunctionIds.Screenshot => FunctionIds.Screenshot,
             FunctionIds.ScreenshotTranslation => FunctionIds.ScreenshotTranslation,
+            FunctionIds.StickyNote => FunctionIds.StickyNote,
             FunctionIds.PinClipboard => FunctionIds.PinClipboard,
             FunctionIds.ShowDesktop => FunctionIds.ShowDesktop,
             FunctionIds.OpenFolder => FunctionIds.OpenFolder,
@@ -1449,6 +1536,7 @@ public partial class MainWindow : Window
                  {
                      ScreenshotToolButton,
                      ScreenshotTranslationToolButton,
+                     StickyNoteToolButton,
                      PinClipboardToolButton,
                      ShowDesktopToolButton
                  })
@@ -1658,6 +1746,7 @@ public partial class MainWindow : Window
     {
         var resourceName = functionId switch
         {
+            FunctionIds.StickyNote => "StickyNoteKeyContentTemplate",
             FunctionIds.PinClipboard => "PinClipboardKeyContentTemplate",
             FunctionIds.ShowDesktop => "ShowDesktopKeyContentTemplate",
             FunctionIds.OpenFolder => "FolderKeyContentTemplate",
@@ -1671,6 +1760,7 @@ public partial class MainWindow : Window
     {
         return functionId switch
         {
+            FunctionIds.StickyNote => "便签",
             FunctionIds.ScreenshotTranslation => "截图翻译",
             FunctionIds.PinClipboard => "钉图",
             FunctionIds.ShowDesktop => "返回桌面",
@@ -1683,6 +1773,7 @@ public partial class MainWindow : Window
     {
         return functionId switch
         {
+            FunctionIds.StickyNote => "新建一条便签",
             FunctionIds.ScreenshotTranslation => "将截图翻译成简体中文",
             FunctionIds.PinClipboard => "钉住剪贴板内容",
             FunctionIds.ShowDesktop => "快速回到桌面",
