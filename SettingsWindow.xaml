@@ -629,7 +629,7 @@
                                 Click="SwitchIpadInput_Click"/>
                         <TextBlock x:Name="IpadHotkeyHelp" Margin="0,8,0,0" TextWrapping="Wrap" FontSize="12"
                                    Foreground="{StaticResource SettingsSecondaryBrush}"
-                                   Text="Ctrl+Alt+I 切到 iPad，Ctrl+Alt+Q 返回 Windows。连按三次 Esc 可紧急返回。"/>
+                                   Text="Alt+1 切到 iPad，Alt+2 返回 Windows。连按三次 Esc 可紧急返回。"/>
                         <Border Height="1" Margin="0,14,0,10" Background="#14FFFFFF"/>
                         <Grid Height="34">
                             <TextBlock Text="从屏幕边缘切换" VerticalAlignment="Center"

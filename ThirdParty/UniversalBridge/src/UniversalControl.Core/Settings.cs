@@ -43,8 +43,17 @@ public sealed record AppSettings
     public AppSettings Normalize()
     {
         var start = double.IsFinite(PortalStart) ? Math.Clamp(PortalStart, 0, .8) : 0;
-        var validShortcuts = ActivateShortcut?.Valid == true && ReturnShortcut?.Valid == true && ActivateShortcut != ReturnShortcut;
-        var used = new HashSet<ShortcutBinding> { validShortcuts ? ActivateShortcut! : ShortcutBinding.DefaultActivate, validShortcuts ? ReturnShortcut! : ShortcutBinding.DefaultReturn };
+        var activate = ActivateShortcut;
+        var back = ReturnShortcut;
+        const ShortcutModifiers oldModifiers = ShortcutModifiers.Control | ShortcutModifiers.Alt;
+        // Upgrade the previous default pair while preserving explicitly customized bindings.
+        if (activate == new ShortcutBinding(oldModifiers, 0x49) && back == new ShortcutBinding(oldModifiers, 0x51))
+        {
+            activate = ShortcutBinding.DefaultActivate;
+            back = ShortcutBinding.DefaultReturn;
+        }
+        var validShortcuts = activate?.Valid == true && back?.Valid == true && activate != back;
+        var used = new HashSet<ShortcutBinding> { validShortcuts ? activate! : ShortcutBinding.DefaultActivate, validShortcuts ? back! : ShortcutBinding.DefaultReturn };
         var home = ShortcutBinding.Resolve(HomeShortcut, ShortcutBinding.DefaultHome, used);
         var search = ShortcutBinding.Resolve(SearchShortcut, ShortcutBinding.DefaultSearch, used);
         var nextApp = ShortcutBinding.Resolve(NextAppShortcut, ShortcutBinding.DefaultNextApp, used);
@@ -52,8 +61,8 @@ public sealed record AppSettings
         {
         SchemaVersion = 1, Theme = Theme == "Dark" ? "Dark" : "Light",
         Language = Language is "auto" or "ja" or "en" or "zh-Hans" ? Language : "auto",
-        ActivateShortcut = validShortcuts ? ActivateShortcut! : ShortcutBinding.DefaultActivate,
-        ReturnShortcut = validShortcuts ? ReturnShortcut! : ShortcutBinding.DefaultReturn,
+        ActivateShortcut = validShortcuts ? activate! : ShortcutBinding.DefaultActivate,
+        ReturnShortcut = validShortcuts ? back! : ShortcutBinding.DefaultReturn,
         HomeShortcut = home, SearchShortcut = search, NextAppShortcut = nextApp,
         AdditionalShortcuts = ActionShortcuts.Normalize(AdditionalShortcuts, used),
         SwipeLeft = Enum.IsDefined(SwipeLeft) ? SwipeLeft : GestureAction.NextApp,

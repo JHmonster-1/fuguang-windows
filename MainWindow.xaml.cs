@@ -2169,6 +2169,19 @@ public partial class MainWindow : Window
 
     private void SettingsButton_Click(object sender, RoutedEventArgs e) => OpenSettings();
 
+    private bool IsIpadShortcutUsedByLauncher(UniversalControl.Core.ShortcutBinding shortcut)
+    {
+        var modifier = NormalizeLauncherModifier(_settings.Shortcuts.LauncherModifier);
+        var launcherModifiers = modifier switch
+        {
+            AltModifier => UniversalControl.Core.ShortcutModifiers.Alt,
+            CtrlShiftModifier => UniversalControl.Core.ShortcutModifiers.Control | UniversalControl.Core.ShortcutModifiers.Shift,
+            _ => UniversalControl.Core.ShortcutModifiers.Control
+        };
+        return launcherModifiers == shortcut.Modifiers
+            && GetFunctionBindings().Any(binding => binding.Key.Length == 1 && binding.Key[0] == shortcut.Key);
+    }
+
     private void OpenSettings(bool screenshot = false, bool ipad = false)
     {
         if (_settingsWindow is not null)
@@ -2190,7 +2203,7 @@ public partial class MainWindow : Window
         _outsideClickMonitor.Stop();
         Hide();
 
-        _ipadInput ??= new IpadInputService(Dispatcher);
+        _ipadInput ??= new IpadInputService(Dispatcher, IsIpadShortcutUsedByLauncher);
         _settingsWindow = new SettingsWindow(_settings, _settingsService, _ipadInput, _diagnosticsMode);
         _settingsWindow.Closed += (_, _) =>
         {

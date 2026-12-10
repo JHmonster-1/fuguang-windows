@@ -3,8 +3,8 @@ namespace UniversalControl.Core;
 [Flags] public enum ShortcutModifiers { Alt = 1, Control = 2, Shift = 4 }
 public sealed record ShortcutBinding(ShortcutModifiers Modifiers, int Key)
 {
-    public static ShortcutBinding DefaultActivate { get; } = new(ShortcutModifiers.Control | ShortcutModifiers.Alt, 0x49);
-    public static ShortcutBinding DefaultReturn { get; } = new(ShortcutModifiers.Control | ShortcutModifiers.Alt, 0x51);
+    public static ShortcutBinding DefaultActivate { get; } = new(ShortcutModifiers.Alt, 0x31);
+    public static ShortcutBinding DefaultReturn { get; } = new(ShortcutModifiers.Alt, 0x32);
     public static ShortcutBinding DefaultHome { get; } = new(ShortcutModifiers.Control | ShortcutModifiers.Alt, 0x48);
     public static ShortcutBinding DefaultSearch { get; } = new(ShortcutModifiers.Control | ShortcutModifiers.Alt, 0x53);
     public static ShortcutBinding DefaultNextApp { get; } = new(ShortcutModifiers.Control | ShortcutModifiers.Alt, 0x4E);

@@ -11,6 +11,7 @@ namespace Jiyong.Spike.Services;
 internal sealed class IpadInputService : IAsyncDisposable
 {
     private readonly Dispatcher _dispatcher;
+    private readonly Func<ShortcutBinding, bool> _isLauncherShortcut;
     private readonly DispatcherTimer _timer;
     private readonly SemaphoreSlim _operations = new(1, 1);
     private bool _disposed;
@@ -23,9 +24,10 @@ internal sealed class IpadInputService : IAsyncDisposable
     internal BridgeController? Controller { get; private set; }
     internal event Action? Changed;
 
-    internal IpadInputService(Dispatcher dispatcher)
+    internal IpadInputService(Dispatcher dispatcher, Func<ShortcutBinding, bool> isLauncherShortcut)
     {
         _dispatcher = dispatcher;
+        _isLauncherShortcut = isLauncherShortcut;
         _timer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, Tick, dispatcher);
         _timer.Stop();
         SystemEvents.SessionSwitch += SessionChanged;
@@ -65,6 +67,13 @@ internal sealed class IpadInputService : IAsyncDisposable
             controller.Changed += OnChanged;
             try
             {
+                var conflict = new[] { controller.Settings.ActivateShortcut, controller.Settings.ReturnShortcut }
+                    .FirstOrDefault(_isLauncherShortcut);
+                if (conflict is not null)
+                {
+                    throw new InvalidOperationException($"{conflict} 已绑定到即用面板。请先在面板更换该绑定，再开始配对。");
+                }
+
                 // Keyboard and mouse do not depend on Windows' experimental touchpad capture.
                 controller.Save(controller.Settings with { CaptureTouchpad = false, AutoCheckUpdates = false });
                 await controller.StartAsync();
