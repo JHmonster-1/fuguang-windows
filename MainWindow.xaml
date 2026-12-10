@@ -897,6 +897,13 @@
                                 Click="SearchButton_Click">
                             <svgc:SvgViewbox Source="/Assets/Launcher/search.raw"/>
                         </Button>
+                        <Button Margin="6,0,0,0" Style="{StaticResource ChromeButtonStyle}"
+                                ToolTip="便签历史" AutomationProperties.Name="便签历史"
+                                Click="StickyNoteHistoryButton_Click">
+                            <Path Width="16" Height="16" Stretch="Uniform" Stroke="#E8E6F4" StrokeThickness="1.4"
+                                  StrokeLineJoin="Round"
+                                  Data="M 4,3 L 20,3 20,14 14,20 4,20 Z M 14,20 L 14,14 20,14 M 7,7 L 16,7 M 7,11 L 13,11"/>
+                        </Button>
                         <Button Margin="6,0,0,0"
                                 Style="{StaticResource ChromeButtonStyle}"
                                 ToolTip="打开设置"

@@ -19,6 +19,7 @@ internal sealed record StickyNote(Guid Id, DateTimeOffset CreatedAt, string Mark
 
 internal sealed class StickyNoteStore
 {
+    internal const int DesktopLimit = 20;
     internal const int DefaultLimit = 20;
     internal const int MaximumLimit = 100;
     private readonly string _directory;
@@ -37,6 +38,9 @@ internal sealed class StickyNoteStore
     }
 
     internal IEnumerable<StickyNote> NewestFirst => _notes.AsEnumerable().Reverse();
+    internal event Action? Changed;
+
+    internal StickyNote? Find(Guid id) => _notes.FirstOrDefault(note => note.Id == id);
 
     internal (StickyNote Note, IReadOnlyList<Guid> Evicted) Create(int limit)
     {
@@ -44,19 +48,28 @@ internal sealed class StickyNoteStore
         var note = new StickyNote(Guid.NewGuid(), DateTimeOffset.UtcNow);
         var evicted = _notes.Take(Math.Max(0, _notes.Count + 1 - limit)).Select(item => item.Id).ToArray();
         Commit([.. _notes.Skip(evicted.Length), note]);
-        foreach (var id in evicted)
-        {
-            try
-            {
-                var images = ImageDirectory(id);
-                if (Directory.Exists(images)) Directory.Delete(images, recursive: true);
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                DiagnosticLog.Write($"清理已淘汰的便签图片失败：{error.GetType().Name}。");
-            }
-        }
+        foreach (var id in evicted) DeleteImages(id);
         return (note, evicted);
+    }
+
+    internal void Delete(Guid id)
+    {
+        if (Find(id) is null) return;
+        Commit(_notes.Where(note => note.Id != id).ToList());
+        DeleteImages(id);
+    }
+
+    private void DeleteImages(Guid id)
+    {
+        try
+        {
+            var images = ImageDirectory(id);
+            if (Directory.Exists(images)) Directory.Delete(images, recursive: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            DiagnosticLog.Write($"清理便签图片失败：{error.GetType().Name}。");
+        }
     }
 
     internal void Update(StickyNote note)
@@ -109,6 +122,29 @@ internal sealed class StickyNoteStore
         return Path.Combine(ImageDirectory(noteId), $"{image:N}.png");
     }
 
+    internal BitmapSource? LoadImage(Guid noteId, string? url, int decodeWidth)
+    {
+        var path = GetImagePath(noteId, url);
+        if (path is null || !File.Exists(path)) return null;
+        try
+        {
+            using var stream = File.OpenRead(path);
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.StreamSource = stream;
+            bitmap.DecodePixelWidth = decodeWidth;
+            bitmap.EndInit();
+            bitmap.Freeze();
+            return bitmap;
+        }
+        catch (Exception error)
+        {
+            DiagnosticLog.Write($"读取便签图片失败：{error.GetType().Name}。");
+            return null;
+        }
+    }
+
     private string ImageDirectory(Guid id) => Path.Combine(_directory, id.ToString("N"));
 
     private void Commit(List<StickyNote> next)
@@ -129,5 +165,6 @@ internal sealed class StickyNoteStore
         {
             File.Delete(temporary);
         }
+        Changed?.Invoke();
     }
 }

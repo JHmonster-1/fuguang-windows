@@ -26,6 +26,7 @@
             <Grid Background="#252237" MouseLeftButtonDown="Header_MouseLeftButtonDown">
                 <TextBlock Text="便签" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,0,0"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Button Content="历史" Click="History_Click" ToolTip="查看历史便签"/>
                     <Button x:Name="ViewButton" Content="预览" Click="View_Click" ToolTip="编辑或预览 Markdown"/>
                     <Button x:Name="TopmostButton" Content="置顶" Click="Topmost_Click"/>
                     <Button Content="×" Click="Close_Click" ToolTip="关闭并保存" AutomationProperties.Name="关闭并保存"/>

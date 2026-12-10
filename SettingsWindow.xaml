@@ -670,7 +670,7 @@
                                Foreground="{StaticResource SettingsPrimaryBrush}"/>
                     <TextBlock Margin="0,6,0,14" TextWrapping="Wrap" FontSize="12"
                                Foreground="{StaticResource SettingsSecondaryBrush}"
-                               Text="新建便签超过上限时，会删除最早创建的便签及其中的图片。关闭窗口只会保存文字和图片。"/>
+                               Text="此设置只限制保存数量。桌面最多同时打开 20 张便签。新建便签超过保存上限时，会删除最早创建的便签及图片。"/>
                     <StackPanel Orientation="Horizontal">
                         <Border Width="100" Height="29" Background="#16FFFFFF" CornerRadius="7">
                             <TextBox x:Name="StickyNoteLimitInput" Style="{StaticResource SettingsTextBoxStyle}"
