@@ -206,7 +206,7 @@ public sealed class InputRouter
             var x = dx * _settings.MouseSensitivity; var y = dy * _settings.MouseSensitivity;
             if (dx != 0 || dy != 0) { _returnX += dx; _returnY += dy; _returnMotionEligible = true; }
             if (wheelDelta != 0) ResetReturnMotion();
-            _pointer.Add(x, y); _motion.Add(0, 0, wheelDelta / 120d * _settings.ScrollSensitivity);
+            _pointer.Add(x, y); _motion.Add(0, 0, -wheelDelta / 120d * _settings.ScrollSensitivity);
         }
     }
 
@@ -240,8 +240,9 @@ public sealed class InputRouter
         {
             CheckConnection(); if (!_remote) return;
             ResetReturnMotion();
-            _motion.Add(0, 0, verticalDelta / 120 * _settings.ScrollSensitivity);
-            _horizontalScroll.Add(0, 0, horizontalDelta / 120 * _settings.ScrollSensitivity);
+            // Translate the physical Windows wheel to the remote Apple scroll direction.
+            _motion.Add(0, 0, -verticalDelta / 120 * _settings.ScrollSensitivity);
+            _horizontalScroll.Add(0, 0, -horizontalDelta / 120 * _settings.ScrollSensitivity);
         }
     }
     public void BeginTouchpadScroll() { lock (_gate) { _touchpadScroll.Reset(); ResetReturnMotion(); } }
