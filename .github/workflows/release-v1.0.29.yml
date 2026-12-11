@@ -1,10 +1,10 @@
-name: 即用 V1.0.28
+name: 即用 V1.0.29
 
 on:
   push:
     branches: [main]
     paths:
-      - .github/workflows/release-v1.0.28.yml
+      - .github/workflows/release-v1.0.29.yml
       - Installer/build-installer.ps1
       - ThirdParty/SnipLite/jiyong-toolbar.patch
       - ThirdParty/UniversalBridge/**
@@ -33,7 +33,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-v1.0.28
+  group: release-v1.0.29
   cancel-in-progress: false
 
 jobs:
@@ -121,7 +121,7 @@ jobs:
       - name: Verify uninstall and reinstall
         shell: pwsh
         run: |
-          $installer = (Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.28.exe').ProviderPath
+          $installer = (Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.29.exe').ProviderPath
           $installDir = Join-Path $env:RUNNER_TEMP 'JiyongReinstall'
           $installArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/RESTARTEXITCODE=3010', "/DIR=""$installDir""")
           $first = Start-Process -FilePath $installer -ArgumentList $installArgs -Wait -PassThru
@@ -182,13 +182,13 @@ jobs:
           }
           $second = Start-Process -FilePath $installer -ArgumentList $installArgs -Wait -PassThru
           if ($second.ExitCode -ne 0) { throw "免重启重装失败，退出代码 $($second.ExitCode)。" }
-      - name: Publish V1.0.28
+      - name: Publish V1.0.29
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $installer = Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.28.exe'
-          $asset = Join-Path (Split-Path -Parent $installer.ProviderPath) 'Jiyong-Setup-V1.0.28.exe'
+          $installer = Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.29.exe'
+          $asset = Join-Path (Split-Path -Parent $installer.ProviderPath) 'Jiyong-Setup-V1.0.29.exe'
           Copy-Item -LiteralPath $installer.ProviderPath -Destination $asset
-          gh release create V1.0.28 "$asset" --target "$env:GITHUB_SHA" --title "即用 Windows x64 安装程序 V1.0.28" --notes "修复剪贴板历史的空白图片预览，增加 Windows 图片解码验证。"
+          gh release create V1.0.29 "$asset" --target "$env:GITHUB_SHA" --title "即用 Windows x64 安装程序 V1.0.29" --notes "修复剪贴板历史搜索框的文字裁切。"
           if ($LASTEXITCODE -ne 0) { throw "GitHub Release 发布失败。" }
