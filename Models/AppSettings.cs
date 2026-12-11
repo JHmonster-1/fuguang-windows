@@ -9,6 +9,8 @@ public sealed class AppSettings
     public FunctionBindingSettings FunctionBindings { get; set; } = new();
     public GeneralSettings General { get; set; } = new();
     public ScreenshotSettings Screenshot { get; set; } = new();
+    public bool ClipboardHistoryEnabled { get; set; } = true;
+    public int ClipboardHistoryCapacityMb { get; set; } = Services.ClipboardHistoryStore.DefaultCapacityMb;
     public int StickyNoteLimit { get; set; } = Services.StickyNoteStore.DefaultLimit;
     public EverythingSettings Everything { get; set; } = new();
     public SearchUsageSettings SearchUsage { get; set; } = new();

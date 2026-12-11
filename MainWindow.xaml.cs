@@ -48,6 +48,10 @@ public partial class MainWindow : Window
     private readonly bool _diagnosticsMode;
     private readonly DispatcherTimer _outsideClickMonitor;
     private HotkeyService? _hotkeyService;
+    private readonly ClipboardHistoryStore _clipboardHistory = new();
+    private ClipboardHistoryMonitor? _clipboardMonitor;
+    private ClipboardHistoryWindow? _clipboardWindow;
+    private Forms.ToolStripItem? _clipboardMenu;
     private Forms.NotifyIcon? _trayIcon;
     private SettingsWindow? _settingsWindow;
     private bool _allowClose;
@@ -112,6 +116,10 @@ public partial class MainWindow : Window
         _hotkeyService.HotkeyPressed += HotkeyService_HotkeyPressed;
         RegisterConfiguredHotkeys();
         CreateTrayIcon();
+        _clipboardMonitor = new ClipboardHistoryMonitor(this, _clipboardHistory,
+            () => !_exiting && !_isSelectingScreenshot && _ipadInput?.Controller?.Router.IsRemote != true,
+            ShowClipboardHistory);
+        ApplyClipboardHistorySettings();
     }
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -202,6 +210,8 @@ public partial class MainWindow : Window
             return;
         }
 
+        _clipboardMonitor?.Dispose();
+        _clipboardWindow?.Close();
         _hotkeyService?.Dispose();
         _trayIcon?.Dispose();
     }
@@ -242,6 +252,7 @@ public partial class MainWindow : Window
         menu.Items.Add("截图翻译", null, (_, _) => Dispatcher.InvokeAsync(() => BeginScreenshotAsync(translate: true)));
         menu.Items.Add("新建便签", null, (_, _) => Dispatcher.InvokeAsync(CreateStickyNoteAsync));
         menu.Items.Add("便签历史", null, (_, _) => Dispatcher.InvokeAsync(ShowStickyNoteHistoryAsync));
+        _clipboardMenu = menu.Items.Add("剪贴板历史", null, (_, _) => Dispatcher.Invoke(() => ShowClipboardHistory(GetForegroundWindow())));
         menu.Items.Add("钉住剪贴板", null, (_, _) => Dispatcher.Invoke(PinClipboardContent));
         menu.Items.Add("回到桌面", null, (_, _) => Dispatcher.InvokeAsync(ShowDesktopAsync));
         menu.Items.Add("iPad 键鼠", null, (_, _) => Dispatcher.Invoke(() => OpenSettings(ipad: true)));
@@ -677,6 +688,49 @@ public partial class MainWindow : Window
         catch (EntryPointNotFoundException)
         {
             // 兼容缺少 DwmFlush 的旧系统环境。
+        }
+    }
+
+    private void ApplyClipboardHistorySettings(bool takeCapacity = false)
+    {
+        if (_clipboardMenu is not null) _clipboardMenu.Enabled = _settings.ClipboardHistoryEnabled;
+        if (_clipboardMonitor?.Configure(_settings.ClipboardHistoryEnabled,
+                Math.Clamp(_settings.ClipboardHistoryCapacityMb, 1, ClipboardHistoryStore.MaximumCapacityMb)) == false)
+        {
+            DiagnosticLog.Write("无法注册剪贴板监听或 Win+V，系统快捷键或剪贴板捕获可能不可用。");
+            _trayIcon?.ShowBalloonTip(2000, "即用", "剪贴板监听或 Win+V 注册失败，请查看诊断日志。", Forms.ToolTipIcon.Warning);
+        }
+        if (!_settings.ClipboardHistoryEnabled) _clipboardWindow?.Hide();
+        if (_settings.ClipboardHistoryEnabled || takeCapacity) _ = TrimClipboardHistoryAsync();
+    }
+
+    private async Task TrimClipboardHistoryAsync()
+    {
+        try { await _clipboardHistory.ApplyCapacityAsync(_settings.ClipboardHistoryCapacityMb); }
+        catch (Exception error) { DiagnosticLog.Write($"整理剪贴板历史失败：{error.GetType().Name}。"); }
+    }
+
+    private void ShowClipboardHistory(IntPtr target)
+    {
+        if (!_settings.ClipboardHistoryEnabled || _exiting) return;
+        _clipboardWindow ??= new ClipboardHistoryWindow(_clipboardHistory, PasteClipboardEntryAsync);
+        if (!_clipboardWindow.IsVisible) MoveWindowToCursorScreen(_clipboardWindow);
+        _clipboardWindow.Open(target);
+    }
+
+    private async Task PasteClipboardEntryAsync(ClipboardHistoryStore.Entry entry, IntPtr target)
+    {
+        if (entry.Text is { } text)
+            Clipboard.SetText(text);
+        else
+            Clipboard.SetImage(await _clipboardHistory.ReadImageAsync(entry));
+        _clipboardMonitor?.IgnoreCurrentClipboard();
+
+        _clipboardWindow?.Hide();
+        if (target == IntPtr.Zero || (GetForegroundWindow() != target && !SetForegroundWindow(target))
+            || !await DesktopService.PasteAsync(() => GetForegroundWindow() == target))
+        {
+            _trayIcon?.ShowBalloonTip(1600, "即用", "已复制到剪贴板，请在目标窗口按 Ctrl+V。", Forms.ToolTipIcon.Info);
         }
     }
 
@@ -2370,6 +2424,7 @@ public partial class MainWindow : Window
 
         _ipadInput ??= new IpadInputService(Dispatcher, IsIpadShortcutUsedByLauncher);
         _settingsWindow = new SettingsWindow(_settings, _settingsService, _ipadInput, _diagnosticsMode);
+        _settingsWindow.ClipboardHistorySettingsChanged += () => ApplyClipboardHistorySettings(takeCapacity: true);
         _settingsWindow.Closed += (_, _) =>
         {
             _settingsWindow = null;
@@ -2496,6 +2551,9 @@ public partial class MainWindow : Window
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr window);
 
     [DllImport("user32.dll")]
     private static extern IntPtr MonitorFromPoint(

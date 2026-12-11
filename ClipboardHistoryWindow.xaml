@@ -1,0 +1,45 @@
+<Window x:Class="Jiyong.Spike.ClipboardHistoryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="即用 · 剪贴板历史" Width="490" Height="470" WindowStyle="None" ResizeMode="NoResize"
+        WindowStartupLocation="Manual" ShowInTaskbar="False" Topmost="True"
+        Background="#181723" Foreground="#F5F3FB" FontFamily="Segoe UI, Microsoft YaHei UI"
+        PreviewKeyDown="OnKeys">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0" GlassFrameThickness="0" ResizeBorderThickness="0" UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
+    <Border BorderBrush="#514A6C" BorderThickness="1" Padding="14">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <DockPanel LastChildFill="True">
+                <Button DockPanel.Dock="Right" Content="×" Click="Dismiss_Click" AutomationProperties.Name="关闭剪贴板历史"/>
+                <TextBlock Text="剪贴板历史" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+            </DockPanel>
+            <TextBox Grid.Row="1" x:Name="Query" Margin="0,10,0,8" Padding="8,5" TextChanged="Query_Changed"
+                     AutomationProperties.Name="搜索剪贴板历史" ToolTip="输入关键词，支持模糊匹配"/>
+            <ListBox Grid.Row="2" x:Name="Results" Background="#181723" Foreground="#F5F3FB" BorderThickness="0"
+                     ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                     MouseDoubleClick="Results_DoubleClick" AutomationProperties.Name="剪贴板历史结果">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Title}" MaxHeight="60" Margin="6,5" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <DockPanel Grid.Row="3" Margin="0,10,0,0" LastChildFill="True">
+                <Button DockPanel.Dock="Right" Content="粘贴" Click="Paste_Click" Margin="5,0,0,0"/>
+                <Button DockPanel.Dock="Right" Content="删除" Click="Delete_Click" Margin="5,0,0,0"/>
+                <Button DockPanel.Dock="Right" Content="清空" Click="Clear_Click" Margin="5,0,0,0"/>
+                <TextBlock x:Name="Status" VerticalAlignment="Center" Foreground="#BDB7D1" TextTrimming="CharacterEllipsis"
+                           AutomationProperties.LiveSetting="Polite"/>
+            </DockPanel>
+        </Grid>
+    </Border>
+</Window>

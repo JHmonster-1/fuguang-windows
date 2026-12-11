@@ -7,6 +7,7 @@ public static class DesktopService
     private const int InputKeyboard = 1;
     private const uint KeyEventKeyUp = 0x0002;
     private const ushort VkD = 0x44;
+    private const ushort VkV = 0x56;
     private const ushort VkControl = 0x11;
     private const ushort VkShift = 0x10;
     private const ushort VkMenu = 0x12;
@@ -35,6 +36,28 @@ public static class DesktopService
         {
             throw new InvalidOperationException($"Windows 只接收了 {sent}/{inputs.Length} 个键盘事件。");
         }
+    }
+
+    internal static async Task<bool> PasteAsync(Func<bool> isTargetFocused)
+    {
+        for (var attempt = 0; attempt < 20 && IsAnyModifierPressed(); attempt++)
+            await Task.Delay(25);
+
+        if (IsAnyModifierPressed() || !isTargetFocused()) return false;
+        var inputs = new[]
+        {
+            CreateKeyboardInput(VkControl, 0),
+            CreateKeyboardInput(VkV, 0),
+            CreateKeyboardInput(VkV, KeyEventKeyUp),
+            CreateKeyboardInput(VkControl, KeyEventKeyUp)
+        };
+        var sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
+        if (sent is > 0 and < 4)
+        {
+            var release = new[] { CreateKeyboardInput(VkV, KeyEventKeyUp), CreateKeyboardInput(VkControl, KeyEventKeyUp) };
+            SendInput((uint)release.Length, release, Marshal.SizeOf<Input>());
+        }
+        return sent == inputs.Length;
     }
 
     private static bool IsAnyModifierPressed()

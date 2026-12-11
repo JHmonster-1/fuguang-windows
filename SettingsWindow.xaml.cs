@@ -10,6 +10,7 @@ namespace Jiyong.Spike;
 
 public partial class SettingsWindow : Window
 {
+    internal event Action? ClipboardHistorySettingsChanged;
     private readonly AppSettings _settings;
     private readonly SettingsService _settingsService;
     private readonly IpadInputService _ipadInput;
@@ -33,6 +34,9 @@ public partial class SettingsWindow : Window
         }
         _settings = settings;
         _settingsService = settingsService;
+        ClipboardHistoryEnabledInput.IsChecked = _settings.ClipboardHistoryEnabled;
+        ClipboardCapacityInput.Text = Math.Clamp(_settings.ClipboardHistoryCapacityMb, 1, ClipboardHistoryStore.MaximumCapacityMb)
+            .ToString(CultureInfo.InvariantCulture);
         StickyNoteLimitInput.Text = Math.Clamp(_settings.StickyNoteLimit, 1, StickyNoteStore.MaximumLimit).ToString(CultureInfo.InvariantCulture);
         _ipadInput = ipadInput;
         IpadComputerName.Text = $"这台电脑：{Environment.MachineName}";
@@ -98,8 +102,41 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void ClipboardHistoryTab_Click(object sender, RoutedEventArgs e) => SelectTab(ClipboardHistoryTabButton);
+
+    private void SaveClipboardHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(ClipboardCapacityInput.Text.Trim(), out var capacity)
+            || capacity < 1 || capacity > ClipboardHistoryStore.MaximumCapacityMb)
+        {
+            ClipboardSettingsStatus.Text = $"请输入 1 到 {ClipboardHistoryStore.MaximumCapacityMb} 之间的整数。";
+            return;
+        }
+
+        var previousEnabled = _settings.ClipboardHistoryEnabled;
+        var previousCapacity = _settings.ClipboardHistoryCapacityMb;
+        try
+        {
+            _settings.ClipboardHistoryEnabled = ClipboardHistoryEnabledInput.IsChecked == true;
+            _settings.ClipboardHistoryCapacityMb = capacity;
+            SaveSettings("剪贴板历史");
+        }
+        catch (Exception error)
+        {
+            _settings.ClipboardHistoryEnabled = previousEnabled;
+            _settings.ClipboardHistoryCapacityMb = previousCapacity;
+            DiagnosticLog.Write($"保存剪贴板设置失败：{error.GetType().Name}。");
+            ClipboardSettingsStatus.Text = "保存失败，请重试。";
+            return;
+        }
+        ClipboardHistorySettingsChanged?.Invoke();
+        ClipboardSettingsStatus.Text = "已保存";
+    }
+
     private void SelectTab(Button active)
     {
+        ClipboardHistorySettingsPanel.Visibility = active == ClipboardHistoryTabButton ? Visibility.Visible : Visibility.Collapsed;
+        ClipboardHistoryTabButton.Tag = active == ClipboardHistoryTabButton ? "Active" : null;
         GeneralSettingsPanel.Visibility = active == GeneralTabButton ? Visibility.Visible : Visibility.Collapsed;
         ScreenshotSettingsPanel.Visibility = active == ScreenshotTabButton ? Visibility.Visible : Visibility.Collapsed;
         EverythingSettingsPanel.Visibility = active == EverythingTabButton ? Visibility.Visible : Visibility.Collapsed;
