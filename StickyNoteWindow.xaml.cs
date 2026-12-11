@@ -11,13 +11,13 @@ namespace Jiyong.Spike;
 public partial class StickyNoteWindow : Window
 {
     private readonly StickyNoteStore _store;
-    private readonly Action _showHistory;
+    private readonly Func<Task> _showHistory;
     private readonly DispatcherTimer _saveTimer;
     private StickyNote _saved;
     private bool _ready;
     private bool _evicted;
 
-    internal StickyNoteWindow(StickyNoteStore store, StickyNote note, Action showHistory, int evictedCount = 0)
+    internal StickyNoteWindow(StickyNoteStore store, StickyNote note, Func<Task> showHistory, int evictedCount = 0)
     {
         _store = store;
         _showHistory = showHistory;
@@ -132,7 +132,7 @@ public partial class StickyNoteWindow : Window
         ViewButton.Content = showPreview ? "编辑" : "预览";
     }
 
-    private void History_Click(object sender, RoutedEventArgs e) => _showHistory();
+    private async void History_Click(object sender, RoutedEventArgs e) => await _showHistory();
 
     private void Topmost_Click(object sender, RoutedEventArgs e)
     {

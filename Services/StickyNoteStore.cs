@@ -24,7 +24,8 @@ internal sealed class StickyNoteStore
     internal const int MaximumLimit = 100;
     private readonly string _directory;
     private readonly string _indexPath;
-    private List<StickyNote> _notes;
+    private readonly object _writeGate = new();
+    private volatile List<StickyNote> _notes;
 
     public StickyNoteStore()
     {
@@ -44,19 +45,25 @@ internal sealed class StickyNoteStore
 
     internal (StickyNote Note, IReadOnlyList<Guid> Evicted) Create(int limit)
     {
-        limit = Math.Clamp(limit, 1, MaximumLimit);
-        var note = new StickyNote(Guid.NewGuid(), DateTimeOffset.UtcNow);
-        var evicted = _notes.Take(Math.Max(0, _notes.Count + 1 - limit)).Select(item => item.Id).ToArray();
-        Commit([.. _notes.Skip(evicted.Length), note]);
-        foreach (var id in evicted) DeleteImages(id);
-        return (note, evicted);
+        lock (_writeGate)
+        {
+            limit = Math.Clamp(limit, 1, MaximumLimit);
+            var note = new StickyNote(Guid.NewGuid(), DateTimeOffset.UtcNow);
+            var evicted = _notes.Take(Math.Max(0, _notes.Count + 1 - limit)).Select(item => item.Id).ToArray();
+            Commit([.. _notes.Skip(evicted.Length), note]);
+            foreach (var id in evicted) DeleteImages(id);
+            return (note, evicted);
+        }
     }
 
     internal void Delete(Guid id)
     {
-        if (Find(id) is null) return;
-        Commit(_notes.Where(note => note.Id != id).ToList());
-        DeleteImages(id);
+        lock (_writeGate)
+        {
+            if (Find(id) is null) return;
+            Commit(_notes.Where(note => note.Id != id).ToList());
+            DeleteImages(id);
+        }
     }
 
     private void DeleteImages(Guid id)
@@ -74,39 +81,45 @@ internal sealed class StickyNoteStore
 
     internal void Update(StickyNote note)
     {
-        var index = _notes.FindIndex(item => item.Id == note.Id);
-        if (index < 0 || _notes[index] == note) return;
-        var next = new List<StickyNote>(_notes) { [index] = note };
-        Commit(next);
+        lock (_writeGate)
+        {
+            var index = _notes.FindIndex(item => item.Id == note.Id);
+            if (index < 0 || _notes[index] == note) return;
+            var next = new List<StickyNote>(_notes) { [index] = note };
+            Commit(next);
+        }
     }
 
     internal string SaveImage(Guid noteId, BitmapSource bitmap)
     {
-        if (!_notes.Any(item => item.Id == noteId))
+        lock (_writeGate)
         {
-            throw new InvalidOperationException("这条便签已被新的便签替换。");
-        }
-
-        var name = $"{Guid.NewGuid():N}.png";
-        var directory = ImageDirectory(noteId);
-        Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, name);
-        var temporary = path + ".tmp";
-        try
-        {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
+            if (!_notes.Any(item => item.Id == noteId))
             {
-                var encoder = new PngBitmapEncoder();
-                encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                encoder.Save(stream);
-                stream.Flush(flushToDisk: true);
+                throw new InvalidOperationException("这条便签已被新的便签替换。");
             }
-            File.Move(temporary, path);
-            return "images/" + name;
-        }
-        finally
-        {
-            File.Delete(temporary);
+
+            var name = $"{Guid.NewGuid():N}.png";
+            var directory = ImageDirectory(noteId);
+            Directory.CreateDirectory(directory);
+            var path = Path.Combine(directory, name);
+            var temporary = path + ".tmp";
+            try
+            {
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
+                {
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    encoder.Save(stream);
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(temporary, path);
+                return "images/" + name;
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
         }
     }
 

@@ -10,7 +10,10 @@ namespace Jiyong.Spike;
 
 public partial class StickyNoteHistoryWindow : Window
 {
-    private sealed record Card(Guid Id, string Title, string Date, string Summary, BitmapSource? Image);
+    private sealed record Card(Guid Id, string Title, string Date, string Summary, string? ImageUrl)
+    {
+        internal Task<BitmapSource?>? Thumbnail { get; set; }
+    }
 
     private static readonly Regex LocalImage = new(@"!\[[^\]\r\n]*\]\((images/[0-9a-fA-F]{32}\.png)\)",
         RegexOptions.CultureInvariant);
@@ -21,6 +24,7 @@ public partial class StickyNoteHistoryWindow : Window
     private readonly Func<StickyNote, bool> _restoreDesktop;
     private readonly Action<Guid> _closeDesktop;
     private readonly Dictionary<Guid, (StickyNote Note, Card Card)> _cardCache = new();
+    private readonly System.Threading.SemaphoreSlim _thumbnailSlots = new(2);
     private StickyNote? _editing;
     private bool _closed;
 
@@ -86,9 +90,38 @@ public partial class StickyNoteHistoryWindow : Window
         var summary = LocalImage.Replace(note.Markdown, "").Trim();
         var card = new Card(note.Id, note.Title, note.CreatedAt.ToLocalTime().ToString("MM-dd HH:mm"),
             summary.Length <= 140 ? summary : summary[..140] + "…",
-            match.Success ? _store.LoadImage(note.Id, match.Groups[1].Value, 180) : null);
+            match.Success ? match.Groups[1].Value : null);
         _cardCache[note.Id] = (note, card);
         return card;
+    }
+
+    private async void Thumbnail_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Image { DataContext: Card { ImageUrl: not null } card } image) return;
+
+        // Wait for the first layout and render before queuing thumbnail I/O.
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+        if (_closed || !ReferenceEquals(image.DataContext, card)) return;
+
+        var thumbnail = await (card.Thumbnail ??= LoadThumbnailAsync(card));
+        if (!_closed && ReferenceEquals(image.DataContext, card))
+        {
+            image.Source = thumbnail;
+            if (thumbnail is null) image.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private async Task<BitmapSource?> LoadThumbnailAsync(Card card)
+    {
+        await _thumbnailSlots.WaitAsync();
+        try
+        {
+            return _closed ? null : await Task.Run(() => _store.LoadImage(card.Id, card.ImageUrl, 180));
+        }
+        finally
+        {
+            _thumbnailSlots.Release();
+        }
     }
 
     private bool HasDraft => _editing is { } note && Editor.Text != note.Markdown;

@@ -63,11 +63,11 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                                    Foreground="#D6CEE8" FontSize="12"/>
-                                        <Image Grid.Column="1" Source="{Binding Image}" Width="59" Margin="5,0,0,0" Stretch="Uniform">
+                                        <Image Grid.Column="1" Loaded="Thumbnail_Loaded" Width="59" Margin="5,0,0,0" Stretch="Uniform">
                                             <Image.Style>
                                                 <Style TargetType="Image">
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Image}" Value="{x:Null}">
+                                                        <DataTrigger Binding="{Binding ImageUrl}" Value="{x:Null}">
                                                             <Setter Property="Visibility" Value="Collapsed"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>

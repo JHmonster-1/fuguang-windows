@@ -36,6 +36,9 @@ public partial class MainWindow : Window
     private IpadInputService? _ipadInput;
     private bool _exiting;
     private StickyNoteStore? _stickyNotes;
+    private Task<StickyNoteStore>? _stickyNoteLoad;
+    private bool _creatingStickyNote;
+    private bool _openingStickyNoteHistory;
     private StickyNoteHistoryWindow? _stickyNoteHistory;
     private readonly Dictionary<Guid, StickyNoteWindow> _openStickyNotes = new();
     private readonly BaiduImageTranslationService _imageTranslationService = new();
@@ -114,6 +117,7 @@ public partial class MainWindow : Window
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         DiagnosticLog.Write("主窗口 Loaded。");
+        _ = WarmStickyNotesAsync();
         if (_settings.General.HideWindowAfterStartup && !_diagnosticsMode)
         {
             Hide();
@@ -236,8 +240,8 @@ public partial class MainWindow : Window
         menu.Items.Add("打开即用", null, (_, _) => Dispatcher.Invoke(ShowPanel));
         menu.Items.Add("区域截图", null, (_, _) => Dispatcher.InvokeAsync(() => BeginScreenshotAsync()));
         menu.Items.Add("截图翻译", null, (_, _) => Dispatcher.InvokeAsync(() => BeginScreenshotAsync(translate: true)));
-        menu.Items.Add("新建便签", null, (_, _) => Dispatcher.Invoke(CreateStickyNote));
-        menu.Items.Add("便签历史", null, (_, _) => Dispatcher.Invoke(ShowStickyNoteHistory));
+        menu.Items.Add("新建便签", null, (_, _) => Dispatcher.InvokeAsync(CreateStickyNoteAsync));
+        menu.Items.Add("便签历史", null, (_, _) => Dispatcher.InvokeAsync(ShowStickyNoteHistoryAsync));
         menu.Items.Add("钉住剪贴板", null, (_, _) => Dispatcher.Invoke(PinClipboardContent));
         menu.Items.Add("回到桌面", null, (_, _) => Dispatcher.InvokeAsync(ShowDesktopAsync));
         menu.Items.Add("iPad 键鼠", null, (_, _) => Dispatcher.Invoke(() => OpenSettings(ipad: true)));
@@ -254,39 +258,78 @@ public partial class MainWindow : Window
         _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(ShowPanel);
     }
 
-    private void CreateStickyNote()
+    private async Task<StickyNoteStore> GetStickyNotesAsync()
     {
+        if (_stickyNotes is { } store) return store;
+        var load = _stickyNoteLoad ??= Task.Run(() => new StickyNoteStore());
+        try
+        {
+            return _stickyNotes = await load;
+        }
+        finally
+        {
+            if (ReferenceEquals(_stickyNoteLoad, load)) _stickyNoteLoad = null;
+        }
+    }
+
+    private async Task WarmStickyNotesAsync()
+    {
+        try
+        {
+            await GetStickyNotesAsync();
+        }
+        catch (Exception error)
+        {
+            DiagnosticLog.Write($"预加载便签失败：{error.GetType().Name}。");
+        }
+    }
+
+    private async Task CreateStickyNoteAsync()
+    {
+        if (_exiting || _creatingStickyNote) return;
         if (_openStickyNotes.Count >= StickyNoteStore.DesktopLimit)
         {
             _trayIcon?.ShowBalloonTip(2000, "即用", $"桌面已有 {StickyNoteStore.DesktopLimit} 张便签，请先关闭一张。", Forms.ToolTipIcon.Info);
             return;
         }
+        _creatingStickyNote = true;
+        var timer = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             CloseBindingPopups();
             _hotkeyService?.UnregisterPanelKeys();
             if (IsVisible) Hide();
-            _stickyNotes ??= new StickyNoteStore();
-            var (note, evicted) = _stickyNotes.Create(_settings.StickyNoteLimit);
+            var store = await GetStickyNotesAsync();
+            if (_exiting) return;
+            var limit = _settings.StickyNoteLimit;
+            var (note, evicted) = await Task.Run(() => store.Create(limit));
+            if (_exiting) return;
             foreach (var id in evicted) CloseRemovedStickyNote(id);
-            ShowStickyNote(note, evicted.Count);
+            if (store.Find(note.Id) is not null && ShowStickyNote(note, evicted.Count))
+            {
+                DiagnosticLog.Write($"新建便签窗口已打开，用时 {timer.ElapsedMilliseconds} ms。");
+            }
         }
         catch (Exception error)
         {
             DiagnosticLog.Write($"新建便签失败：{error.GetType().Name}。");
             _trayIcon?.ShowBalloonTip(2000, "即用", "无法新建便签，请检查本地存储。", Forms.ToolTipIcon.Warning);
         }
+        finally
+        {
+            _creatingStickyNote = false;
+        }
     }
 
-    private void StickyNoteHistoryButton_Click(object sender, RoutedEventArgs e)
+    private async void StickyNoteHistoryButton_Click(object sender, RoutedEventArgs e)
     {
         CloseBindingPopups();
         _hotkeyService?.UnregisterPanelKeys();
         if (IsVisible) Hide();
-        ShowStickyNoteHistory();
+        await ShowStickyNoteHistoryAsync();
     }
 
-    private void ShowStickyNoteHistory()
+    private async Task ShowStickyNoteHistoryAsync()
     {
         if (_stickyNoteHistory is not null)
         {
@@ -294,10 +337,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_exiting || _openingStickyNoteHistory) return;
+        _openingStickyNoteHistory = true;
+        var timer = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            _stickyNotes ??= new StickyNoteStore();
-            var history = new StickyNoteHistoryWindow(_stickyNotes,
+            var store = await GetStickyNotesAsync();
+            if (_exiting) return;
+            var history = new StickyNoteHistoryWindow(store,
                 id => !_openStickyNotes.TryGetValue(id, out var window) || window.FlushChanges(),
                 note =>
                 {
@@ -309,12 +356,17 @@ public partial class MainWindow : Window
             history.Closed += (_, _) => _stickyNoteHistory = null;
             MoveWindowToCursorScreen(history);
             history.Show();
+            DiagnosticLog.Write($"便签历史窗口已打开，用时 {timer.ElapsedMilliseconds} ms。");
         }
         catch (Exception error)
         {
             _stickyNoteHistory = null;
             DiagnosticLog.Write($"打开便签历史失败：{error.GetType().Name}。");
             _trayIcon?.ShowBalloonTip(2000, "即用", "无法打开便签历史。", Forms.ToolTipIcon.Warning);
+        }
+        finally
+        {
+            _openingStickyNoteHistory = false;
         }
     }
 
@@ -330,9 +382,10 @@ public partial class MainWindow : Window
             existing.Activate();
             return true;
         }
-        if (_openStickyNotes.Count >= StickyNoteStore.DesktopLimit) return false;
+        var capacity = StickyNoteStore.DesktopLimit - (activate && _creatingStickyNote ? 1 : 0);
+        if (_openStickyNotes.Count >= capacity) return false;
 
-        var window = new StickyNoteWindow(_stickyNotes!, note, ShowStickyNoteHistory, evictedCount);
+        var window = new StickyNoteWindow(_stickyNotes!, note, ShowStickyNoteHistoryAsync, evictedCount);
         MoveWindowToCursorScreen(window, (_openStickyNotes.Count % 5) * 22);
         _openStickyNotes.Add(note.Id, window);
         window.Closed += (_, _) => _openStickyNotes.Remove(note.Id);
@@ -695,7 +748,7 @@ public partial class MainWindow : Window
         switch (functionId)
         {
             case FunctionIds.StickyNote:
-                CreateStickyNote();
+                await CreateStickyNoteAsync();
                 break;
             case FunctionIds.PinClipboard:
                 _hotkeyService?.UnregisterPanelKeys();
