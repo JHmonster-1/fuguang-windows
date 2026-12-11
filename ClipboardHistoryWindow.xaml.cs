@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Jiyong.Spike.Services;
 
@@ -10,6 +11,10 @@ public partial class ClipboardHistoryWindow : Window
 {
     private readonly ClipboardHistoryStore _store;
     private readonly Func<ClipboardHistoryStore.Entry, IntPtr, Task> _paste;
+    private const int ThumbnailLimit = 48;
+    private readonly SemaphoreSlim _thumbnailSlots = new(2);
+    private readonly Dictionary<string, BitmapSource> _thumbnails = new();
+    private readonly Queue<string> _thumbnailOrder = new();
     private CancellationTokenSource? _search;
     private IntPtr _target;
     private bool _busy;
@@ -40,6 +45,72 @@ public partial class ClipboardHistoryWindow : Window
         Show();
         Activate();
         Query.Focus();
+    }
+
+    private void Thumbnail_Loaded(object sender, RoutedEventArgs e) => UpdateThumbnail((Image)sender);
+    private void Thumbnail_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e) => UpdateThumbnail((Image)sender);
+    private void Thumbnail_VisibilityChanged(object sender, DependencyPropertyChangedEventArgs e) => UpdateThumbnail((Image)sender);
+    private void Thumbnail_Unloaded(object sender, RoutedEventArgs e)
+    {
+        var image = (Image)sender;
+        CancelThumbnail(image);
+        image.Source = null;
+    }
+
+    private static void CancelThumbnail(Image image)
+    {
+        if (image.Tag is CancellationTokenSource previous) previous.Cancel();
+        image.Tag = null;
+    }
+
+    private async void UpdateThumbnail(Image image)
+    {
+        CancelThumbnail(image);
+        image.Source = null;
+        if (!image.IsLoaded || !image.IsVisible || image.DataContext is not ClipboardHistoryStore.Entry { IsImage: true } entry)
+            return;
+
+        if (_thumbnails.TryGetValue(entry.FilePath, out var cached))
+        {
+            image.Source = cached;
+            return;
+        }
+
+        using var request = new CancellationTokenSource();
+        image.Tag = request;
+        try
+        {
+            await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
+            await _thumbnailSlots.WaitAsync(request.Token);
+            try
+            {
+                if (!_thumbnails.TryGetValue(entry.FilePath, out var thumbnail))
+                {
+                    thumbnail = await _store.ReadImageAsync(entry, 256, request.Token);
+                    request.Token.ThrowIfCancellationRequested();
+                    if (_thumbnails.TryAdd(entry.FilePath, thumbnail))
+                    {
+                        _thumbnailOrder.Enqueue(entry.FilePath);
+                        if (_thumbnailOrder.Count > ThumbnailLimit)
+                            _thumbnails.Remove(_thumbnailOrder.Dequeue());
+                    }
+                }
+
+                if (!request.IsCancellationRequested && ReferenceEquals(image.DataContext, entry))
+                    image.Source = thumbnail;
+            }
+            finally { _thumbnailSlots.Release(); }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            if (!request.IsCancellationRequested)
+                DiagnosticLog.Write($"读取剪贴板缩略图失败：{error.GetType().Name}。");
+        }
+        finally
+        {
+            if (ReferenceEquals(image.Tag, request)) image.Tag = null;
+        }
     }
 
     private void StoreChanged() => Dispatcher.BeginInvoke(() =>
@@ -167,7 +238,13 @@ public partial class ClipboardHistoryWindow : Window
     private async void Delete_Click(object sender, RoutedEventArgs e)
     {
         if (Results.SelectedItem is ClipboardHistoryStore.Entry entry)
-            await ChangeHistoryAsync(() => _store.DeleteAsync(entry));
+        {
+            await ChangeHistoryAsync(async () =>
+            {
+                await _store.DeleteAsync(entry);
+                _thumbnails.Remove(entry.FilePath);
+            });
+        }
     }
 
     private async void Clear_Click(object sender, RoutedEventArgs e)
@@ -178,7 +255,11 @@ public partial class ClipboardHistoryWindow : Window
         {
             if (MessageBox.Show(this, "清空即用保存的全部剪贴板历史？", Title, MessageBoxButton.OKCancel,
                     MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK)
+            {
                 await _store.ClearAsync();
+                _thumbnails.Clear();
+                _thumbnailOrder.Clear();
+            }
         }
         catch (Exception error)
         {

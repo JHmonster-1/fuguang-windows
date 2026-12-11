@@ -79,17 +79,30 @@ internal sealed class ClipboardHistoryStore
 
     internal Task ClearAsync() => RunAsync(() => Trim(0));
 
-    internal Task<BitmapSource> ReadImageAsync(Entry entry) => Task.Run<BitmapSource>(() =>
+    internal Task<BitmapSource> ReadImageAsync(Entry entry, int decodeWidth = 0, CancellationToken cancellation = default) =>
+        Task.Run(() => ReadImage(entry, decodeWidth), cancellation);
+
+    private static BitmapSource ReadImage(Entry entry, int decodeWidth)
     {
-        using var stream = File.OpenRead(entry.FilePath);
+        using var stream = new FileStream(entry.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         var bitmap = new BitmapImage();
         bitmap.BeginInit();
         bitmap.StreamSource = stream;
         bitmap.CacheOption = BitmapCacheOption.OnLoad;
+        if (decodeWidth > 0)
+        {
+            // Read the PNG dimensions without decoding full-sized pixels.
+            var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
+            if (frame.PixelHeight > frame.PixelWidth)
+                bitmap.DecodePixelHeight = Math.Min(frame.PixelHeight, decodeWidth);
+            else
+                bitmap.DecodePixelWidth = Math.Min(frame.PixelWidth, decodeWidth);
+            stream.Position = 0;
+        }
         bitmap.EndInit();
         bitmap.Freeze();
         return bitmap;
-    });
+    }
 
     private async Task RunAsync(Action action)
     {
