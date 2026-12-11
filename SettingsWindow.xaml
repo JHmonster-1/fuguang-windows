@@ -320,7 +320,7 @@
 
             <Grid Grid.Row="2" Margin="22,18,22,0">
                 <StackPanel x:Name="ClipboardHistorySettingsPanel" Visibility="Collapsed">
-                    <CheckBox x:Name="ClipboardHistoryEnabledInput" Content="启用即用剪贴板历史（Win+V）"
+                    <CheckBox x:Name="ClipboardHistoryEnabledInput" Content="启用即用剪贴板历史（Win+V）" Click="ClipboardHistoryEnabled_Click"
                               Foreground="{StaticResource SettingsPrimaryBrush}"/>
                     <TextBlock Text="在本机保存文字和图片。关闭后停止记录，Win+V 交还给 Windows。"
                                Margin="0,8,0,18" TextWrapping="Wrap" Foreground="{StaticResource SettingsSecondaryBrush}"/>
@@ -332,7 +332,7 @@
                                      AutomationProperties.Name="剪贴板历史保存容量（MB）"/>
                         </Border>
                         <Button Margin="8,0,0,0" Style="{StaticResource BackButtonStyle}"
-                                Content="保存" Click="SaveClipboardHistory_Click"/>
+                                Content="保存容量" Click="SaveClipboardHistory_Click"/>
                         <TextBlock x:Name="ClipboardSettingsStatus" Margin="8,0,0,0" VerticalAlignment="Center"
                                    Foreground="{StaticResource SettingsSecondaryBrush}"/>
                     </StackPanel>

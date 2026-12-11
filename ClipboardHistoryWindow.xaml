@@ -26,7 +26,7 @@
             <ListBox Grid.Row="2" x:Name="Results" Background="#181723" Foreground="#F5F3FB" BorderThickness="0"
                      ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                     MouseDoubleClick="Results_DoubleClick" AutomationProperties.Name="剪贴板历史结果">
+                     PreviewMouseLeftButtonUp="Results_Click" Cursor="Hand" AutomationProperties.Name="剪贴板历史结果">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <TextBlock Text="{Binding Title}" MaxHeight="60" Margin="6,5" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>

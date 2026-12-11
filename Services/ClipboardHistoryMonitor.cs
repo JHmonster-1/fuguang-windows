@@ -160,7 +160,11 @@ internal sealed class ClipboardHistoryMonitor : IDisposable
             {
                 _vDown = true;
                 var target = GetForegroundWindow();
-                _source.Dispatcher.BeginInvoke(() => _open(target), DispatcherPriority.Input);
+                DesktopService.MaskWindowsKeyRelease();
+                _source.Dispatcher.BeginInvoke(() =>
+                {
+                    if (_enabled) _open(target);
+                }, DispatcherPriority.Input);
                 return new IntPtr(1);
             }
         }

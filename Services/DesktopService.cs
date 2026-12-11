@@ -38,6 +38,14 @@ public static class DesktopService
         }
     }
 
+    internal static void MaskWindowsKeyRelease()
+    {
+        // Explorer otherwise sees a lone Win key after the hook consumes V.
+        const ushort unassignedKey = 0xE8;
+        var inputs = new[] { CreateKeyboardInput(unassignedKey, 0), CreateKeyboardInput(unassignedKey, KeyEventKeyUp) };
+        SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
+    }
+
     internal static async Task<bool> PasteAsync(Func<bool> isTargetFocused)
     {
         for (var attempt = 0; attempt < 20 && IsAnyModifierPressed(); attempt++)

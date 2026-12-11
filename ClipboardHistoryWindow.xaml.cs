@@ -107,12 +107,18 @@ public partial class ClipboardHistoryWindow : Window
         Results.SelectedIndex = Results.Items.Count > 0 ? 0 : -1;
         Status.Text = Results.Items.Count == 0
             ? (Query.Text.Length == 0 ? "暂无历史记录" : "没有匹配的内容")
-            : $"{Results.Items.Count} 条 · Enter 粘贴";
+            : $"{Results.Items.Count} 条 · 单击或 Enter 粘贴";
     }
 
     private async Task PasteSelectedAsync()
     {
-        if (_busy || _search is not null || Results.SelectedItem is not ClipboardHistoryStore.Entry entry) return;
+        if (Results.SelectedItem is ClipboardHistoryStore.Entry entry)
+            await PasteEntryAsync(entry);
+    }
+
+    private async Task PasteEntryAsync(ClipboardHistoryStore.Entry entry)
+    {
+        if (_busy || _search is not null) return;
         _busy = true;
         try
         {
@@ -146,11 +152,14 @@ public partial class ClipboardHistoryWindow : Window
         }
     }
 
-    private async void Results_DoubleClick(object sender, MouseButtonEventArgs e)
+    private async void Results_Click(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource is DependencyObject element
-            && ItemsControl.ContainerFromElement(Results, element) is ListBoxItem)
-            await PasteSelectedAsync();
+        if (e.OriginalSource is not DependencyObject element
+            || ItemsControl.ContainerFromElement(Results, element) is not ListBoxItem { Content: ClipboardHistoryStore.Entry entry })
+            return;
+
+        e.Handled = true;
+        await PasteEntryAsync(entry);
     }
     private async void Paste_Click(object sender, RoutedEventArgs e) => await PasteSelectedAsync();
     private void Dismiss_Click(object sender, RoutedEventArgs e) { if (!_busy) Hide(); }

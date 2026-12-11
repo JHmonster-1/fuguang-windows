@@ -104,6 +104,27 @@ public partial class SettingsWindow : Window
 
     private void ClipboardHistoryTab_Click(object sender, RoutedEventArgs e) => SelectTab(ClipboardHistoryTabButton);
 
+    private void ClipboardHistoryEnabled_Click(object sender, RoutedEventArgs e)
+    {
+        var previous = _settings.ClipboardHistoryEnabled;
+        _settings.ClipboardHistoryEnabled = ClipboardHistoryEnabledInput.IsChecked == true;
+        try
+        {
+            SaveSettings("剪贴板历史开关");
+        }
+        catch (Exception error)
+        {
+            _settings.ClipboardHistoryEnabled = previous;
+            ClipboardHistoryEnabledInput.IsChecked = previous;
+            DiagnosticLog.Write($"保存剪贴板开关失败：{error.GetType().Name}。");
+            ClipboardSettingsStatus.Text = "保存失败，请重试。";
+            return;
+        }
+
+        ClipboardHistorySettingsChanged?.Invoke();
+        ClipboardSettingsStatus.Text = _settings.ClipboardHistoryEnabled ? "已启用" : "已关闭";
+    }
+
     private void SaveClipboardHistory_Click(object sender, RoutedEventArgs e)
     {
         if (!int.TryParse(ClipboardCapacityInput.Text.Trim(), out var capacity)
@@ -113,17 +134,14 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        var previousEnabled = _settings.ClipboardHistoryEnabled;
         var previousCapacity = _settings.ClipboardHistoryCapacityMb;
         try
         {
-            _settings.ClipboardHistoryEnabled = ClipboardHistoryEnabledInput.IsChecked == true;
             _settings.ClipboardHistoryCapacityMb = capacity;
-            SaveSettings("剪贴板历史");
+            SaveSettings("剪贴板历史容量");
         }
         catch (Exception error)
         {
-            _settings.ClipboardHistoryEnabled = previousEnabled;
             _settings.ClipboardHistoryCapacityMb = previousCapacity;
             DiagnosticLog.Write($"保存剪贴板设置失败：{error.GetType().Name}。");
             ClipboardSettingsStatus.Text = "保存失败，请重试。";
