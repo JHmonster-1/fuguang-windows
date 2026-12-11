@@ -67,45 +67,55 @@ public partial class ClipboardHistoryWindow : Window
     {
         CancelThumbnail(image);
         image.Source = null;
-        if (!image.IsLoaded || !image.IsVisible || image.DataContext is not ClipboardHistoryStore.Entry { IsImage: true } entry)
+        if (image.Parent is not Grid panel || panel.Children.OfType<TextBlock>().FirstOrDefault() is not { } placeholder)
             return;
 
-        if (_thumbnails.TryGetValue(entry.FilePath, out var cached))
-        {
-            image.Source = cached;
+        placeholder.Text = "加载预览…";
+        placeholder.Visibility = Visibility.Visible;
+        if (image.DataContext is not ClipboardHistoryStore.Entry { IsImage: true } entry)
             return;
-        }
 
         using var request = new CancellationTokenSource();
         image.Tag = request;
         try
         {
+            // A recycled container may have its new item before WPF marks it loaded.
             await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
-            await _thumbnailSlots.WaitAsync(request.Token);
-            try
+            if (request.IsCancellationRequested || !image.IsLoaded || !image.IsVisible)
+                return;
+
+            if (!_thumbnails.TryGetValue(entry.FilePath, out var thumbnail))
             {
-                if (!_thumbnails.TryGetValue(entry.FilePath, out var thumbnail))
+                await _thumbnailSlots.WaitAsync(request.Token);
+                try
                 {
-                    thumbnail = await _store.ReadImageAsync(entry, 256, request.Token);
-                    request.Token.ThrowIfCancellationRequested();
-                    if (_thumbnails.TryAdd(entry.FilePath, thumbnail))
+                    if (!_thumbnails.TryGetValue(entry.FilePath, out thumbnail))
                     {
+                        thumbnail = await _store.ReadImageAsync(entry, 256, request.Token);
+                        request.Token.ThrowIfCancellationRequested();
+                        _thumbnails[entry.FilePath] = thumbnail;
                         _thumbnailOrder.Enqueue(entry.FilePath);
                         if (_thumbnailOrder.Count > ThumbnailLimit)
                             _thumbnails.Remove(_thumbnailOrder.Dequeue());
                     }
                 }
-
-                if (!request.IsCancellationRequested && ReferenceEquals(image.DataContext, entry))
-                    image.Source = thumbnail;
+                finally { _thumbnailSlots.Release(); }
             }
-            finally { _thumbnailSlots.Release(); }
+
+            if (!request.IsCancellationRequested && ReferenceEquals(image.DataContext, entry))
+            {
+                image.Source = thumbnail;
+                placeholder.Visibility = Visibility.Collapsed;
+            }
         }
         catch (OperationCanceledException) { }
         catch (Exception error)
         {
             if (!request.IsCancellationRequested)
+            {
+                placeholder.Text = "无法预览";
                 DiagnosticLog.Write($"读取剪贴板缩略图失败：{error.GetType().Name}。");
+            }
         }
         finally
         {

@@ -62,22 +62,12 @@
                 <Border Height="76" CornerRadius="5" BorderThickness="1" BorderBrush="{StaticResource LineBrush}"
                         Background="#1A1827" ClipToBounds="True">
                     <Grid>
-                        <TextBlock Text="图片预览" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Foreground="{StaticResource MutedBrush}">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Source, ElementName=Thumbnail}" Value="{x:Null}">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                        <Image x:Name="Thumbnail" Stretch="Uniform" DataContextChanged="Thumbnail_DataContextChanged"
+                        <Image Stretch="Uniform" DataContextChanged="Thumbnail_DataContextChanged"
                                IsVisibleChanged="Thumbnail_VisibilityChanged" Loaded="Thumbnail_Loaded"
                                Unloaded="Thumbnail_Unloaded" AutomationProperties.Name="历史图片缩略图"/>
+                        <TextBlock Text="加载预览…" FontSize="11" HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" IsHitTestVisible="False"
+                                   Foreground="{StaticResource MutedBrush}"/>
                     </Grid>
                 </Border>
                 <TextBlock Grid.Column="1" Text="图片" Margin="12,0,0,0"

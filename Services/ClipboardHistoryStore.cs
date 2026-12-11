@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using System.Windows.Media.Imaging;
 
@@ -87,18 +88,28 @@ internal sealed class ClipboardHistoryStore
         using var stream = new FileStream(entry.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         var bitmap = new BitmapImage();
         bitmap.BeginInit();
-        bitmap.StreamSource = stream;
         bitmap.CacheOption = BitmapCacheOption.OnLoad;
         if (decodeWidth > 0)
         {
-            // Read the PNG dimensions without decoding full-sized pixels.
-            var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
-            if (frame.PixelHeight > frame.PixelWidth)
-                bitmap.DecodePixelHeight = Math.Min(frame.PixelHeight, decodeWidth);
+            // Stored pictures are PNGs. Read IHDR before giving the stream to WPF.
+            Span<byte> header = stackalloc byte[24];
+            stream.ReadExactly(header);
+            if (BinaryPrimitives.ReadUInt64BigEndian(header) != 0x89504E470D0A1A0AUL
+                || !header[12..16].SequenceEqual("IHDR"u8))
+                throw new InvalidDataException("剪贴板图片不是有效的 PNG。");
+
+            var width = BinaryPrimitives.ReadInt32BigEndian(header[16..20]);
+            var height = BinaryPrimitives.ReadInt32BigEndian(header[20..24]);
+            if (width <= 0 || height <= 0)
+                throw new InvalidDataException("剪贴板图片尺寸无效。");
+
+            if (height > width)
+                bitmap.DecodePixelHeight = Math.Min(height, decodeWidth);
             else
-                bitmap.DecodePixelWidth = Math.Min(frame.PixelWidth, decodeWidth);
+                bitmap.DecodePixelWidth = Math.Min(width, decodeWidth);
             stream.Position = 0;
         }
+        bitmap.StreamSource = stream;
         bitmap.EndInit();
         bitmap.Freeze();
         return bitmap;
