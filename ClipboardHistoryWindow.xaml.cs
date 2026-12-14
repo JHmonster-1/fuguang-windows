@@ -11,7 +11,10 @@ public partial class ClipboardHistoryWindow : Window
 {
     private readonly ClipboardHistoryStore _store;
     private readonly Func<ClipboardHistoryStore.Entry, IntPtr, Task> _paste;
-    private const int ThumbnailLimit = 48;
+    private const int ThumbnailLimit = 32; // 256 × 256 BGRA, at most 8 MiB of cached pixels.
+    private IReadOnlyList<ClipboardHistoryStore.Entry>? _lastSnapshot;
+    private IReadOnlyList<ClipboardHistoryStore.Entry>? _lastMatches;
+    private string _lastQuery = "";
     private readonly SemaphoreSlim _thumbnailSlots = new(2);
     private readonly Dictionary<string, BitmapSource> _thumbnails = new();
     private readonly Queue<string> _thumbnailOrder = new();
@@ -146,21 +149,33 @@ public partial class ClipboardHistoryWindow : Window
                 Results.ItemsSource = snapshot;
             else
             {
+                var timer = System.Diagnostics.Stopwatch.StartNew();
+                var candidates = ReferenceEquals(snapshot, _lastSnapshot) && _lastMatches is not null
+                    && query.StartsWith(_lastQuery, StringComparison.Ordinal) ? _lastMatches : snapshot;
                 var matches = await Task.Run(() =>
                 {
                     var terms = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
                         .Select(term => term.ToUpperInvariant()).ToArray();
                     var found = new List<ClipboardHistoryStore.Entry>();
-                    foreach (var entry in snapshot)
+                    foreach (var entry in candidates)
                     {
                         search.Token.ThrowIfCancellationRequested();
-                        var content = entry.Text ?? entry.Title;
-                        if (terms.All(term => FuzzyMatch(content, term))) found.Add(entry);
+                        try
+                        {
+                            var content = entry.IsImage ? "图片" : entry.ReadText();
+                            if (terms.All(term => FuzzyMatch(content, term, search.Token))) found.Add(entry);
+                        }
+                        catch (IOException) { /* Removed while searching. */ }
+                        catch (UnauthorizedAccessException) { }
                     }
                     return found;
                 }, search.Token);
                 if (search.IsCancellationRequested) return;
+                _lastSnapshot = snapshot;
+                _lastQuery = query;
+                _lastMatches = matches;
                 Results.ItemsSource = matches;
+                DiagnosticLog.Write($"剪贴板搜索 {timer.ElapsedMilliseconds} ms，扫描 {candidates.Count} 条。");
             }
             SelectFirst();
         }
@@ -171,12 +186,14 @@ public partial class ClipboardHistoryWindow : Window
         }
     }
 
-    private static bool FuzzyMatch(string text, string term)
+    private static bool FuzzyMatch(string text, string term, CancellationToken token)
     {
-        if (text.Contains(term, StringComparison.OrdinalIgnoreCase)) return true;
+        if (text.Length < term.Length) return false;
         var matched = 0;
-        foreach (var character in text)
+        for (var i = 0; i < text.Length; i++)
         {
+            if ((i & 4095) == 0) token.ThrowIfCancellationRequested();
+            var character = text[i];
             if (char.ToUpperInvariant(character) == term[matched] && ++matched == term.Length)
                 return true;
         }

@@ -10,7 +10,12 @@ public sealed class EverythingSearchResult
     public required bool IsDirectory { get; init; }
     public long? Size { get; init; }
     public DateTime? ModifiedTime { get; init; }
-    public ImageSource? Icon { get; set; }
+    private ImageSource? _icon;
+    public ImageSource? Icon
+    {
+        get => _icon ??= Services.FileIconService.GetIcon(FullPath, IsDirectory);
+        set => _icon = value;
+    }
     public string? ShortcutDisplay { get; init; }
 
     public string SizeDisplay => IsDirectory || Size is null

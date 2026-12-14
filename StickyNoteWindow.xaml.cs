@@ -16,6 +16,9 @@ public partial class StickyNoteWindow : Window
     private StickyNote _saved;
     private bool _ready;
     private bool _evicted;
+    private Task? _creation;
+    private int _retryLimit;
+    private Task? _pendingSave;
 
     internal StickyNoteWindow(StickyNoteStore store, StickyNote note, Func<Task> showHistory, int evictedCount = 0)
     {
@@ -23,7 +26,7 @@ public partial class StickyNoteWindow : Window
         _showHistory = showHistory;
         _saved = note;
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
-        _saveTimer.Tick += (_, _) => Save();
+        _saveTimer.Tick += AutoSave;
         InitializeComponent();
         Editor.Text = note.Markdown;
         Topmost = note.Topmost;
@@ -39,6 +42,50 @@ public partial class StickyNoteWindow : Window
         Close();
     }
 
+    internal void TrackCreation(Task creation) => _creation = creation;
+
+    internal void CreationFailed(int limit)
+    {
+        _retryLimit = limit;
+        Status.Text = "保存失败，请复制草稿或关闭窗口重试。";
+    }
+
+    internal void FinishCreation(int count)
+    {
+        _creation = null;
+        if (count > 0 && Editor.Text.Length == 0) Status.Text = $"已替换最早的 {count} 条便签。";
+    }
+
+    private async void AutoSave(object? sender, EventArgs e)
+    {
+        if (_pendingSave is not null) return;
+        _saveTimer.Stop();
+        var current = _saved with { Markdown = Editor.Text, Topmost = Topmost };
+        var creation = _creation;
+        var write = Task.Run(async () =>
+        {
+            if (creation is not null) await creation;
+            _store.Update(current);
+        });
+        _pendingSave = write;
+        try
+        {
+            await write;
+            if (_pendingSave != write || _evicted) return;
+            _saved = current;
+            if (Editor.Text == current.Markdown) Status.Text = "已保存";
+        }
+        catch (Exception error)
+        {
+            DiagnosticLog.Write($"自动保存失败：{error.GetType().Name}。");
+            Status.Text = "保存失败。请保留窗口，稍后重试。";
+        }
+        finally
+        {
+            if (_pendingSave == write) _pendingSave = null;
+        }
+    }
+
     private void Editor_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (!_ready) return;
@@ -51,9 +98,24 @@ public partial class StickyNoteWindow : Window
     {
         _saveTimer.Stop();
         var current = _saved with { Markdown = Editor.Text, Topmost = Topmost };
-        if (current == _saved) return true;
         try
         {
+            if (_creation?.IsFaulted == true && current.Markdown.Length == 0) return true;
+            if (_creation?.IsFaulted == true && _retryLimit > 0)
+            {
+                if (_store.NewestFirst.Count() >= _retryLimit)
+                    throw new IOException("请先复制草稿并清空当前便签。");
+                _store.Create(_retryLimit, current);
+                _creation = null;
+            }
+            _creation?.GetAwaiter().GetResult();
+            if (_pendingSave is { } pending)
+            {
+                _pendingSave = null;
+                try { pending.GetAwaiter().GetResult(); }
+                catch (Exception) { /* Retry with the latest editor contents below. */ }
+            }
+            if (_store.Find(current.Id) == current) return true;
             _store.Update(current);
             _saved = current;
             if (showStatus) Status.Text = "已保存";
@@ -85,6 +147,7 @@ public partial class StickyNoteWindow : Window
         {
             var image = e.DataObject.GetData(DataFormats.Bitmap) as BitmapSource ?? Clipboard.GetImage();
             if (image is null) return;
+            _creation?.GetAwaiter().GetResult();
             var url = _store.SaveImage(_saved.Id, image);
             Editor.SelectedText = $"\n![粘贴的图片]({url})\n";
             Editor.Select(Editor.SelectionStart + Editor.SelectionLength, 0);

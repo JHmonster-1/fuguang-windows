@@ -36,6 +36,15 @@ internal sealed class StickyNoteStore
             ? JsonSerializer.Deserialize<List<StickyNote>>(File.ReadAllText(_indexPath))
                 ?? throw new InvalidDataException("无法读取已保存的便签。")
             : [];
+        for (var i = 0; i < _notes.Count; i++)
+        {
+            var path = DraftPath(_notes[i].Id);
+            if (!File.Exists(path)) continue;
+            var saved = JsonSerializer.Deserialize<StickyNote>(File.ReadAllText(path));
+            if (saved is null || saved.Id != _notes[i].Id)
+                throw new InvalidDataException("便签增量文件无效。");
+            _notes[i] = saved;
+        }
     }
 
     internal IEnumerable<StickyNote> NewestFirst => _notes.AsEnumerable().Reverse();
@@ -43,16 +52,15 @@ internal sealed class StickyNoteStore
 
     internal StickyNote? Find(Guid id) => _notes.FirstOrDefault(note => note.Id == id);
 
-    internal (StickyNote Note, IReadOnlyList<Guid> Evicted) Create(int limit)
+    internal Guid[] Create(int limit, StickyNote note)
     {
         lock (_writeGate)
         {
             limit = Math.Clamp(limit, 1, MaximumLimit);
-            var note = new StickyNote(Guid.NewGuid(), DateTimeOffset.UtcNow);
             var evicted = _notes.Take(Math.Max(0, _notes.Count + 1 - limit)).Select(item => item.Id).ToArray();
             Commit([.. _notes.Skip(evicted.Length), note]);
             foreach (var id in evicted) DeleteImages(id);
-            return (note, evicted);
+            return evicted;
         }
     }
 
@@ -86,7 +94,10 @@ internal sealed class StickyNoteStore
             var index = _notes.FindIndex(item => item.Id == note.Id);
             if (index < 0 || _notes[index] == note) return;
             var next = new List<StickyNote>(_notes) { [index] = note };
-            Commit(next);
+            Directory.CreateDirectory(ImageDirectory(note.Id));
+            WriteAtomic(DraftPath(note.Id), note);
+            _notes = next;
+            Changed?.Invoke();
         }
     }
 
@@ -163,21 +174,28 @@ internal sealed class StickyNoteStore
     private void Commit(List<StickyNote> next)
     {
         Directory.CreateDirectory(_directory);
-        var temporary = _indexPath + ".tmp";
+        WriteAtomic(_indexPath, next);
+        _notes = next;
+        Changed?.Invoke();
+    }
+
+    private string DraftPath(Guid id) => Path.Combine(ImageDirectory(id), "note.json");
+
+    private static void WriteAtomic<T>(string path, T value)
+    {
+        var temporary = path + ".tmp";
         try
         {
             using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
             {
-                JsonSerializer.Serialize(stream, next);
+                JsonSerializer.Serialize(stream, value);
                 stream.Flush(flushToDisk: true);
             }
-            File.Move(temporary, _indexPath, overwrite: true);
-            _notes = next;
+            File.Move(temporary, path, overwrite: true);
         }
         finally
         {
             File.Delete(temporary);
         }
-        Changed?.Invoke();
     }
 }

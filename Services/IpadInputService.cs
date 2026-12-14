@@ -126,7 +126,7 @@ internal sealed class IpadInputService : IAsyncDisposable
         }
 
         _discoveringPairedPeers = true;
-        _nextPairedDiscovery = Environment.TickCount64 + 8000;
+        _nextPairedDiscovery = Environment.TickCount64 + (controller.Transport.Peers().Any(peer => peer.Ready) ? 30000 : 8000);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         try
         {

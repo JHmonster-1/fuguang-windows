@@ -50,7 +50,7 @@
             </Setter>
         </Style>
         <DataTemplate x:Key="TextCard">
-            <TextBlock Text="{Binding Title}" Margin="12,9" MinHeight="18" MaxHeight="55"
+            <TextBlock Text="{Binding Title, IsAsync=True, Mode=OneWay}" Margin="12,9" MinHeight="18" MaxHeight="55"
                        TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
         </DataTemplate>
         <DataTemplate x:Key="ImageCard">

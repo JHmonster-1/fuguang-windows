@@ -214,6 +214,7 @@ public partial class MainWindow : Window
         _clipboardWindow?.Close();
         _hotkeyService?.Dispose();
         _trayIcon?.Dispose();
+        DiagnosticLog.Flush();
     }
 
     private void HotkeyService_HotkeyPressed(object? sender, int hotkeyId)
@@ -313,13 +314,21 @@ public partial class MainWindow : Window
             var store = await GetStickyNotesAsync();
             if (_exiting) return;
             var limit = _settings.StickyNoteLimit;
-            var (note, evicted) = await Task.Run(() => store.Create(limit));
-            if (_exiting) return;
-            foreach (var id in evicted) CloseRemovedStickyNote(id);
-            if (store.Find(note.Id) is not null && ShowStickyNote(note, evicted.Count))
+            var note = new StickyNote(Guid.NewGuid(), DateTimeOffset.UtcNow);
+            if (!ShowStickyNote(note, 0)) return;
+            DiagnosticLog.Write($"新建便签窗口已打开，用时 {timer.ElapsedMilliseconds} ms。");
+            var window = _openStickyNotes[note.Id];
+            var creation = Task.Run(() => store.Create(limit, note));
+            window.TrackCreation(creation);
+            Guid[] evicted;
+            try { evicted = await creation; }
+            catch
             {
-                DiagnosticLog.Write($"新建便签窗口已打开，用时 {timer.ElapsedMilliseconds} ms。");
+                window.CreationFailed(limit);
+                throw;
             }
+            foreach (var id in evicted) CloseRemovedStickyNote(id);
+            window.FinishCreation(evicted.Count);
         }
         catch (Exception error)
         {
@@ -713,15 +722,17 @@ public partial class MainWindow : Window
     private void ShowClipboardHistory(IntPtr target)
     {
         if (!_settings.ClipboardHistoryEnabled || _exiting) return;
+        var timer = Stopwatch.StartNew();
         _clipboardWindow ??= new ClipboardHistoryWindow(_clipboardHistory, PasteClipboardEntryAsync);
         if (!_clipboardWindow.IsVisible) MoveWindowToCursorScreen(_clipboardWindow);
         _clipboardWindow.Open(target);
+        if (_clipboardWindow.IsVisible) DiagnosticLog.Write($"剪贴板窗口打开 {timer.ElapsedMilliseconds} ms。");
     }
 
     private async Task PasteClipboardEntryAsync(ClipboardHistoryStore.Entry entry, IntPtr target)
     {
-        if (entry.Text is { } text)
-            Clipboard.SetText(text);
+        if (!entry.IsImage)
+            Clipboard.SetText(await Task.Run(entry.ReadText));
         else
             Clipboard.SetImage(await _clipboardHistory.ReadImageAsync(entry));
         _clipboardMonitor?.IgnoreCurrentClipboard();
@@ -2065,22 +2076,14 @@ public partial class MainWindow : Window
 
         try
         {
-            await Task.Delay(120, cancellationToken);
+            await Task.Delay(65, cancellationToken);
+            var timer = Stopwatch.StartNew();
             StatusText.Text = $"正在搜索“{query}”…";
             var results = await _everythingSearchService.SearchAsync(query, _settings.Everything, cancellationToken);
-            await Task.Run(
-                () =>
-                {
-                    foreach (var result in results)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        result.Icon = FileIconService.GetIcon(result.FullPath, result.IsDirectory);
-                    }
-                },
-                cancellationToken);
 
             cancellationToken.ThrowIfCancellationRequested();
             EverythingSearchResultsList.ItemsSource = results;
+            DiagnosticLog.Write($"文件查询至绑定 {timer.ElapsedMilliseconds} ms，{results.Count} 条。");
             _lastSearchResultCount = results.Count;
             if (results.Count > 0)
             {
@@ -2526,6 +2529,11 @@ public partial class MainWindow : Window
     {
         if (_exiting)
         {
+            return;
+        }
+        if (_openStickyNotes.Values.ToArray().Any(window => !window.FlushChanges()))
+        {
+            ShowError("便签尚未保存，请先保留草稿或重试。");
             return;
         }
         _exiting = true;

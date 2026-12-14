@@ -14,7 +14,28 @@ public static class FileIconService
     private const uint ShgfiSmallIcon = 0x000000001;
     private const uint ShgfiUseFileAttributes = 0x000000010;
 
+    private static readonly Dictionary<(string, int), ImageSource> Icons = new();
+
     public static ImageSource? GetIcon(string path, bool isDirectory, int requestedSize = 24)
+    {
+        var extension = Path.GetExtension(path).ToLowerInvariant();
+        var key = (!isDirectory && extension is (".docx" or ".xlsx" or ".pdf" or ".txt" or ".pptx")
+            ? extension : path, requestedSize);
+        lock (Icons)
+        {
+            if (Icons.TryGetValue(key, out var cached)) return cached;
+        }
+        var icon = LoadIcon(path, isDirectory, requestedSize);
+        if (icon is null) return null;
+        lock (Icons)
+        {
+            if (Icons.Count >= 256) Icons.Remove(Icons.Keys.First());
+            Icons[key] = icon;
+        }
+        return icon;
+    }
+
+    private static ImageSource? LoadIcon(string path, bool isDirectory, int requestedSize = 24)
     {
         var iconSourcePath = isDirectory ? path : ResolveIconSourcePath(path);
         var attributes = isDirectory ? FileAttributeDirectory : FileAttributeNormal;

@@ -21,8 +21,20 @@ internal sealed class ClipboardHistoryStore
 
     internal sealed record Entry(string FilePath, long Bytes, string? Text)
     {
-        public string Title { get; } = Text is null ? "图片" : Text[..Math.Min(180, Text.Length)].Trim();
-        public bool IsImage => Text is null;
+        public bool IsImage => FilePath.EndsWith(".png", StringComparison.OrdinalIgnoreCase);
+        public string Title
+        {
+            get
+            {
+                if (IsImage) return "图片";
+                if (Text is not null) return Text[..Math.Min(180, Text.Length)].Trim();
+                using var reader = File.OpenText(FilePath);
+                Span<char> preview = stackalloc char[180];
+                return preview[..reader.ReadBlock(preview)].Trim().ToString();
+            }
+        }
+
+        internal string ReadText() => Text ?? File.ReadAllText(FilePath);
     }
 
     internal IReadOnlyList<Entry> Entries => Volatile.Read(ref _snapshot);
@@ -33,7 +45,7 @@ internal sealed class ClipboardHistoryStore
     internal Task AddAsync(string? text, BitmapSource? image, int capacity) => RunAsync(() =>
     {
         var limit = CapacityBytes(capacity);
-        if (text is not null && (_entries.FirstOrDefault()?.Text == text || Encoding.UTF8.GetByteCount(text) > limit))
+        if (text is not null && ((_entries.FirstOrDefault() is { IsImage: false } last && last.ReadText() == text) || Encoding.UTF8.GetByteCount(text) > limit))
             return;
         if (text is null && image is null) return;
 
@@ -62,7 +74,7 @@ internal sealed class ClipboardHistoryStore
             if (bytes > limit) return;
             Trim(limit - bytes);
             File.Move(temporary, path);
-            _entries.Insert(0, new Entry(path, bytes, text));
+            _entries.Insert(0, new Entry(path, bytes, text is { Length: <= 1024 } ? text : null));
             _bytes += bytes;
             _revision++;
         }
@@ -158,7 +170,7 @@ internal sealed class ClipboardHistoryStore
                 }
                 if (extension is not (".txt" or ".png")) continue;
                 var bytes = Charge(new FileInfo(path).Length);
-                var text = extension == ".txt" ? File.ReadAllText(path) : null;
+                var text = extension == ".txt" && _entries.Count < 30 && bytes <= AllocationUnit ? File.ReadAllText(path) : null;
                 _entries.Add(new Entry(path, bytes, text));
                 _bytes += bytes;
                 _lastStamp = Math.Max(_lastStamp, stamp);
