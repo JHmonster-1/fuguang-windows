@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace Jiyong.Spike.Services;
@@ -101,6 +102,7 @@ internal sealed class ClipboardHistoryStore
         var bitmap = new BitmapImage();
         bitmap.BeginInit();
         bitmap.CacheOption = BitmapCacheOption.OnLoad;
+        bitmap.CreateOptions = BitmapCreateOptions.PreservePixelFormat;
         if (decodeWidth > 0)
         {
             // Stored pictures are PNGs. Read IHDR before giving the stream to WPF.
@@ -124,7 +126,45 @@ internal sealed class ClipboardHistoryStore
         bitmap.StreamSource = stream;
         bitmap.EndInit();
         bitmap.Freeze();
-        return bitmap;
+        if (decodeWidth == 0) return RepairBitmap(bitmap);
+        if (HasVisiblePixels(bitmap)) return bitmap;
+
+        // Scaling may have discarded RGB from zero-alpha legacy clipboard bitmaps.
+        var full = ReadImage(entry, 0);
+        var scale = Math.Min(1d, (double)decodeWidth / Math.Max(full.PixelWidth, full.PixelHeight));
+        var preview = new TransformedBitmap(full, new ScaleTransform(scale, scale));
+        preview.Freeze();
+        return preview;
+    }
+
+    private static bool HasVisiblePixels(BitmapSource source)
+    {
+        if (source.Format != PixelFormats.Bgra32 && source.Format != PixelFormats.Pbgra32) return true;
+        int stride = checked(source.PixelWidth * 4);
+        var buffer = new byte[checked(stride * Math.Min(16, source.PixelHeight))];
+        for (int y = 0; y < source.PixelHeight; y += 16)
+        {
+            int rows = Math.Min(16, source.PixelHeight - y);
+            source.CopyPixels(new Int32Rect(0, y, source.PixelWidth, rows), buffer, stride, 0);
+            for (int i = 3; i < rows * stride; i += 4)
+                if (buffer[i] != 0) return true;
+        }
+        return false;
+    }
+
+    internal static BitmapSource RepairBitmap(BitmapSource source)
+    {
+        if (HasVisiblePixels(source)) return source;
+        var stride = checked(source.PixelWidth * 4);
+        var pixels = new byte[checked(stride * source.PixelHeight)];
+        source.CopyPixels(pixels, stride, 0);
+        if (!pixels.AsSpan().ContainsAnyExcept((byte)0))
+            throw new InvalidDataException("图片没有可恢复的像素。");
+        for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+        var result = BitmapSource.Create(source.PixelWidth, source.PixelHeight, source.DpiX, source.DpiY,
+            PixelFormats.Bgra32, null, pixels, stride);
+        result.Freeze();
+        return result;
     }
 
     private async Task RunAsync(Action action)

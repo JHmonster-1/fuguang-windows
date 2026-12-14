@@ -734,12 +734,31 @@ public partial class MainWindow : Window
         if (!entry.IsImage)
             Clipboard.SetText(await Task.Run(entry.ReadText));
         else
-            Clipboard.SetImage(await _clipboardHistory.ReadImageAsync(entry));
+        {
+            var image = await _clipboardHistory.ReadImageAsync(entry);
+            var png = await Task.Run(() =>
+            {
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                using var stream = new MemoryStream();
+                encoder.Save(stream);
+                return stream.ToArray();
+            });
+            using var payload = new MemoryStream(png);
+            var data = new System.Windows.DataObject();
+            data.SetData("PNG", payload, false);
+            data.SetImage(image);
+            Clipboard.SetDataObject(data, true);
+        }
         _clipboardMonitor?.IgnoreCurrentClipboard();
 
         _clipboardWindow?.Hide();
-        if (target == IntPtr.Zero || (GetForegroundWindow() != target && !SetForegroundWindow(target))
-            || !await DesktopService.PasteAsync(() => GetForegroundWindow() == target))
+        if (target != IntPtr.Zero && GetForegroundWindow() != target)
+        {
+            SetForegroundWindow(target);
+            for (int i = 0; i < 8 && GetForegroundWindow() != target; i++) await Task.Delay(15);
+        }
+        if (target == IntPtr.Zero || !await DesktopService.PasteAsync(() => GetForegroundWindow() == target))
         {
             _trayIcon?.ShowBalloonTip(1600, "即用", "已复制到剪贴板，请在目标窗口按 Ctrl+V。", Forms.ToolTipIcon.Info);
         }

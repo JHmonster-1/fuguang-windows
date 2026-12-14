@@ -85,9 +85,9 @@ internal sealed class ClipboardHistoryMonitor : IDisposable
                         if (data is null || IsExcluded(data)) break;
                         if (data.GetDataPresent(DataFormats.UnicodeText))
                             text = data.GetData(DataFormats.UnicodeText) as string;
-                        else if (data.GetDataPresent(DataFormats.Bitmap))
+                        else if (data.GetDataPresent("PNG", false) || data.GetDataPresent(DataFormats.Bitmap))
                         {
-                            image = Clipboard.GetImage();
+                            image = ReadClipboardImage(data);
                             if (image is not null)
                             {
                                 // Avoid retaining oversized decoded bitmaps in the history pipeline.
@@ -119,6 +119,26 @@ internal sealed class ClipboardHistoryMonitor : IDisposable
             if (_enabled && _pendingSequence != _handledSequence)
                 _source.Dispatcher.BeginInvoke(CaptureAsync, DispatcherPriority.Background);
         }
+    }
+
+    private static BitmapSource? ReadClipboardImage(IDataObject data)
+    {
+        if (data.GetDataPresent("PNG", false))
+        {
+            try
+            {
+                if (data.GetData("PNG", false) is Stream png)
+                {
+                    if (png.CanSeek) png.Position = 0;
+                    return BitmapFrame.Create(png, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                }
+            }
+            catch (Exception error) when (error is IOException or NotSupportedException or ArgumentException or ExternalException)
+            {
+                DiagnosticLog.Write($"剪贴板 PNG 解码失败，尝试位图：{error.GetType().Name}。");
+            }
+        }
+        return Clipboard.GetImage();
     }
 
     private async Task SaveAsync(string? text, BitmapSource? image)

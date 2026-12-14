@@ -10,10 +10,10 @@
     <Nullable>enable</Nullable>
     <AssemblyName>Jiyong.Spike</AssemblyName>
     <RootNamespace>Jiyong.Spike</RootNamespace>
-    <Version>1.0.30</Version>
-    <AssemblyVersion>1.0.30.0</AssemblyVersion>
-    <FileVersion>1.0.30.0</FileVersion>
-    <InformationalVersion>1.0.30</InformationalVersion>
+    <Version>1.0.31</Version>
+    <AssemblyVersion>1.0.31.0</AssemblyVersion>
+    <FileVersion>1.0.31.0</FileVersion>
+    <InformationalVersion>1.0.31</InformationalVersion>
     <ApplicationIcon>Assets\Brand\jiyong-logo.ico</ApplicationIcon>
     <PlatformTarget>x64</PlatformTarget>
   </PropertyGroup>

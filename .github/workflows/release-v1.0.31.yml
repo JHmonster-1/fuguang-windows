@@ -1,10 +1,10 @@
-name: 即用 V1.0.30
+name: 即用 V1.0.31
 
 on:
   push:
     branches: [main]
     paths:
-      - .github/workflows/release-v1.0.30.yml
+      - .github/workflows/release-v1.0.31.yml
       - Installer/build-installer.ps1
       - ThirdParty/SnipLite/jiyong-toolbar.patch
       - ThirdParty/UniversalBridge/**
@@ -33,7 +33,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-v1.0.30
+  group: release-v1.0.31
   cancel-in-progress: false
 
 jobs:
@@ -97,6 +97,9 @@ jobs:
                           var stride = width * 4;
                           var pixels = new byte[stride * height];
                           Array.Fill(pixels, (byte)255);
+                          if (width == 880)
+                              for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 0;
+                          if (width == 440) pixels[3] = 96;
                           var encoder = new PngBitmapEncoder();
                           encoder.Frames.Add(BitmapFrame.Create(
                               BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, stride)));
@@ -112,6 +115,10 @@ jobs:
                               throw new InvalidOperationException("Clipboard image dimensions are incorrect.");
                           var sample = new byte[4];
                           preview.CopyPixels(new Int32Rect(0, 0, 1, 1), sample, 4, 0);
+                          var first = new byte[4];
+                          original.CopyPixels(new Int32Rect(0, 0, 1, 1), first, 4, 0);
+                          if (first[3] != (width == 440 ? 96 : 255) || sample[3] == 0)
+                              throw new Exception("Clipboard alpha regression");
                           if (sample[0] != 255) throw new InvalidOperationException("Clipboard preview pixels were not decoded.");
                       }
                       finally { File.Delete(path); }
@@ -140,7 +147,7 @@ jobs:
       - name: Verify uninstall and reinstall
         shell: pwsh
         run: |
-          $installer = (Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.30.exe').ProviderPath
+          $installer = (Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.31.exe').ProviderPath
           $installDir = Join-Path $env:RUNNER_TEMP 'JiyongReinstall'
           $installArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/RESTARTEXITCODE=3010', "/DIR=""$installDir""")
           $first = Start-Process -FilePath $installer -ArgumentList $installArgs -Wait -PassThru
@@ -201,13 +208,13 @@ jobs:
           }
           $second = Start-Process -FilePath $installer -ArgumentList $installArgs -Wait -PassThru
           if ($second.ExitCode -ne 0) { throw "免重启重装失败，退出代码 $($second.ExitCode)。" }
-      - name: Publish V1.0.30
+      - name: Publish V1.0.31
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $installer = Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.30.exe'
-          $asset = Join-Path (Split-Path -Parent $installer.ProviderPath) 'Jiyong-Setup-V1.0.30.exe'
+          $installer = Resolve-Path 'artifacts/installer/即用-安装程序-V1.0.31.exe'
+          $asset = Join-Path (Split-Path -Parent $installer.ProviderPath) 'Jiyong-Setup-V1.0.31.exe'
           Copy-Item -LiteralPath $installer.ProviderPath -Destination $asset
-          gh release create V1.0.30 "$asset" --target "$env:GITHUB_SHA" --title "即用 Windows x64 安装程序 V1.0.30" --notes "优化剪贴板按需加载、文件图标、便签增量保存、后台日志与蓝牙枚举。"
+          gh release create V1.0.31 "$asset" --target "$env:GITHUB_SHA" --title "即用 Windows x64 安装程序 V1.0.31" --notes "修复剪贴板图片透明通道异常，增强 PNG 和位图粘贴兼容性。"
           if ($LASTEXITCODE -ne 0) { throw "GitHub Release 发布失败。" }

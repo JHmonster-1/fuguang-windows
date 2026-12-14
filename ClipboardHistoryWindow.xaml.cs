@@ -226,7 +226,7 @@ public partial class ClipboardHistoryWindow : Window
         catch (Exception error)
         {
             DiagnosticLog.Write($"粘贴历史内容失败：{error.GetType().Name}。");
-            Status.Text = "无法自动粘贴，请检查目标窗口或手动按 Ctrl+V。";
+            Status.Text = error is InvalidDataException ? "图片数据无效，请重新复制原图。" : "读取或写入剪贴板失败，请重试。";
         }
         finally { _busy = false; }
     }
