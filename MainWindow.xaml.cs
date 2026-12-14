@@ -328,7 +328,7 @@ public partial class MainWindow : Window
                 throw;
             }
             foreach (var id in evicted) CloseRemovedStickyNote(id);
-            window.FinishCreation(evicted.Count);
+            window.FinishCreation(evicted.Length);
         }
         catch (Exception error)
         {
