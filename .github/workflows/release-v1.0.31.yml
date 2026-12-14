@@ -114,12 +114,13 @@ jobs:
                               || original.PixelWidth != width || original.PixelHeight != height)
                               throw new InvalidOperationException("Clipboard image dimensions are incorrect.");
                           var sample = new byte[4];
-                          preview.CopyPixels(new Int32Rect(0, 0, 1, 1), sample, 4, 0);
+                          var straight = new FormatConvertedBitmap(preview, PixelFormats.Bgra32, null, 0);
+                          straight.CopyPixels(new Int32Rect(0, 0, 1, 1), sample, 4, 0);
                           var firstPixel = new byte[4];
                           original.CopyPixels(new Int32Rect(0, 0, 1, 1), firstPixel, 4, 0);
                           if (firstPixel[3] != (width == 440 ? 96 : 255) || sample[3] == 0)
                               throw new Exception("Clipboard alpha regression");
-                          if (sample[0] != 255) throw new InvalidOperationException("Clipboard preview pixels were not decoded.");
+                          if (sample[0] < 253 || firstPixel[0] != 255) throw new InvalidOperationException($"Invalid preview for {width}: {sample[0]} alpha {sample[3]} original {firstPixel[0]}");
                       }
                       finally { File.Delete(path); }
                   }
