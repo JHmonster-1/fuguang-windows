@@ -115,9 +115,9 @@ jobs:
                               throw new InvalidOperationException("Clipboard image dimensions are incorrect.");
                           var sample = new byte[4];
                           preview.CopyPixels(new Int32Rect(0, 0, 1, 1), sample, 4, 0);
-                          var first = new byte[4];
-                          original.CopyPixels(new Int32Rect(0, 0, 1, 1), first, 4, 0);
-                          if (first[3] != (width == 440 ? 96 : 255) || sample[3] == 0)
+                          var firstPixel = new byte[4];
+                          original.CopyPixels(new Int32Rect(0, 0, 1, 1), firstPixel, 4, 0);
+                          if (firstPixel[3] != (width == 440 ? 96 : 255) || sample[3] == 0)
                               throw new Exception("Clipboard alpha regression");
                           if (sample[0] != 255) throw new InvalidOperationException("Clipboard preview pixels were not decoded.");
                       }
