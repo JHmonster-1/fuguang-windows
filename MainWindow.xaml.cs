@@ -731,37 +731,67 @@ public partial class MainWindow : Window
 
     private async Task PasteClipboardEntryAsync(ClipboardHistoryStore.Entry entry, IntPtr target)
     {
+        var data = new System.Windows.DataObject();
+        MemoryStream? payload = null;
         if (!entry.IsImage)
-            Clipboard.SetText(await Task.Run(entry.ReadText));
+        {
+            data.SetText(await Task.Run(entry.ReadText));
+        }
         else
         {
             var image = await _clipboardHistory.ReadImageAsync(entry);
-            var png = await Task.Run(() =>
+            payload = await Task.Run(() =>
             {
                 var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
                 encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
-                using var stream = new MemoryStream();
+                var stream = new MemoryStream();
                 encoder.Save(stream);
-                return stream.ToArray();
+                stream.Position = 0;
+                return stream;
             });
-            using var payload = new MemoryStream(png);
-            var data = new System.Windows.DataObject();
-            data.SetData("PNG", payload, false);
             data.SetImage(image);
-            Clipboard.SetDataObject(data, true);
         }
-        _clipboardMonitor?.IgnoreCurrentClipboard();
 
+        using (payload)
+        {
+            if (payload is not null) data.SetData("PNG", payload, false);
+            for (int attempt = 0; ; attempt++)
+            {
+                if (_clipboardWindow?.IsVisible != true || !_settings.ClipboardHistoryEnabled) return;
+                try
+                {
+                    if (payload is not null) payload.Position = 0;
+                    Clipboard.SetDataObject(data, true);
+                    break;
+                }
+                catch (ExternalException error) when (error.HResult == unchecked((int)0x800401D0) && attempt < 2)
+                {
+                    DiagnosticLog.Write($"剪贴板占用，重试写入 {attempt + 1}。");
+                    await Task.Delay(50 * (attempt + 1));
+                }
+            }
+        }
+
+        var sequence = ClipboardHistoryMonitor.GetClipboardSequenceNumber();
+        _clipboardMonitor?.IgnoreCurrentClipboard();
+        var active = _clipboardWindow?.IsActive == true;
         _clipboardWindow?.Hide();
-        if (target != IntPtr.Zero && GetForegroundWindow() != target)
-        {
+        if (active && target != IntPtr.Zero && GetForegroundWindow() != target)
             SetForegroundWindow(target);
-            for (int i = 0; i < 8 && GetForegroundWindow() != target; i++) await Task.Delay(15);
-        }
-        if (target == IntPtr.Zero || !await DesktopService.PasteAsync(() => GetForegroundWindow() == target))
-        {
-            _trayIcon?.ShowBalloonTip(1600, "即用", "已复制到剪贴板，请在目标窗口按 Ctrl+V。", Forms.ToolTipIcon.Info);
-        }
+
+        // Wait for focus restoration. Only clipboard writes may be retried.
+        for (int i = 0; active && target != IntPtr.Zero && i < 20 && GetForegroundWindow() != target; i++)
+            await Task.Delay(15);
+
+        bool CanPaste() => active && target != IntPtr.Zero && GetForegroundWindow() == target
+            && ClipboardHistoryMonitor.GetClipboardSequenceNumber() == sequence;
+        if (CanPaste() && await DesktopService.PasteAsync(CanPaste)) return;
+
+        var replaced = ClipboardHistoryMonitor.GetClipboardSequenceNumber() != sequence;
+        DiagnosticLog.Write($"自动粘贴未完成，目标前台={GetForegroundWindow() == target}，剪贴板变化={replaced}。");
+        _trayIcon?.ShowBalloonTip(1800, "即用", replaced
+            ? "剪贴板已被其他内容替换，请重新选择。"
+            : "已复制，请回到目标窗口按 Ctrl+V。", Forms.ToolTipIcon.Info);
     }
 
     private void PinClipboardContent()

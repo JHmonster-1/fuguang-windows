@@ -21,6 +21,7 @@ public partial class ClipboardHistoryWindow : Window
     private CancellationTokenSource? _search;
     private IntPtr _target;
     private bool _busy;
+    private bool _pasteClaimed;
 
     internal ClipboardHistoryWindow(ClipboardHistoryStore store, Func<ClipboardHistoryStore.Entry, IntPtr, Task> paste)
     {
@@ -41,6 +42,7 @@ public partial class ClipboardHistoryWindow : Window
             Hide();
             return;
         }
+        _pasteClaimed = false;
         _target = target;
         Query.Clear();
         Results.ItemsSource = _store.Entries;
@@ -216,8 +218,10 @@ public partial class ClipboardHistoryWindow : Window
 
     private async Task PasteEntryAsync(ClipboardHistoryStore.Entry entry)
     {
-        if (_busy || _search is not null) return;
+        if (!IsVisible || _pasteClaimed || _busy || _search is not null) return;
+        _pasteClaimed = true;
         _busy = true;
+        Status.Text = "正在粘贴…";
         try
         {
             await _paste(entry, _target);
@@ -225,7 +229,10 @@ public partial class ClipboardHistoryWindow : Window
         }
         catch (Exception error)
         {
-            DiagnosticLog.Write($"粘贴历史内容失败：{error.GetType().Name}。");
+            DiagnosticLog.Write($"粘贴准备失败：{error.GetType().Name}，0x{error.HResult:X8}。");
+            // Drain clicks already queued while the clipboard was locked.
+            await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            if (IsVisible) _pasteClaimed = false;
             Status.Text = error is InvalidDataException ? "图片数据无效，请重新复制原图。" : "读取或写入剪贴板失败，请重试。";
         }
         finally { _busy = false; }
@@ -240,7 +247,7 @@ public partial class ClipboardHistoryWindow : Window
                 break;
             case Key.Enter:
                 e.Handled = true;
-                await PasteSelectedAsync();
+                if (!e.IsRepeat) await PasteSelectedAsync();
                 break;
             case Key.Up or Key.Down when Query.IsKeyboardFocusWithin && Results.Items.Count > 0:
                 e.Handled = true;
@@ -264,6 +271,7 @@ public partial class ClipboardHistoryWindow : Window
 
     private async void Delete_Click(object sender, RoutedEventArgs e)
     {
+        if (_busy) return;
         if (Results.SelectedItem is ClipboardHistoryStore.Entry entry)
         {
             await ChangeHistoryAsync(async () =>

@@ -65,7 +65,8 @@ public static class DesktopService
             var release = new[] { CreateKeyboardInput(VkV, KeyEventKeyUp), CreateKeyboardInput(VkControl, KeyEventKeyUp) };
             SendInput((uint)release.Length, release, Marshal.SizeOf<Input>());
         }
-        return sent == inputs.Length;
+        // Once V-down was accepted, the target may already have pasted.
+        return sent >= 2;
     }
 
     private static bool IsAnyModifierPressed()
