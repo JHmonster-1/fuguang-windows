@@ -53,6 +53,10 @@ public partial class MainWindow : Window
     private ClipboardHistoryWindow? _clipboardWindow;
     private Forms.ToolStripItem? _clipboardMenu;
     private Forms.NotifyIcon? _trayIcon;
+    private System.Drawing.Icon? _ownedTrayIcon;
+    private HwndSource? _traySource;
+    private readonly DispatcherTimer _trayRefresh = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly int _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
     private SettingsWindow? _settingsWindow;
     private bool _allowClose;
     private bool _isSelectingScreenshot;
@@ -213,7 +217,12 @@ public partial class MainWindow : Window
         _clipboardMonitor?.Dispose();
         _clipboardWindow?.Close();
         _hotkeyService?.Dispose();
+        Microsoft.Win32.SystemEvents.SessionSwitch -= TraySessionChanged;
+        _traySource?.RemoveHook(TrayWindowMessage);
+        _trayRefresh.Stop();
+        _trayRefresh.Tick -= RefreshTrayIcon;
         _trayIcon?.Dispose();
+        _ownedTrayIcon?.Dispose();
         DiagnosticLog.Flush();
     }
 
@@ -260,14 +269,19 @@ public partial class MainWindow : Window
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("退出", null, (_, _) => Dispatcher.InvokeAsync(ExitApplicationAsync));
 
+        _ownedTrayIcon = LoadBrandTrayIcon();
         _trayIcon = new Forms.NotifyIcon
         {
             Text = "即用技术 Spike",
-            Icon = LoadBrandTrayIcon() ?? SystemIcons.Application,
+            Icon = _ownedTrayIcon ?? SystemIcons.Application,
             Visible = true,
             ContextMenuStrip = menu
         };
         _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(ShowPanel);
+        _trayRefresh.Tick += RefreshTrayIcon;
+        _traySource = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
+        _traySource?.AddHook(TrayWindowMessage);
+        Microsoft.Win32.SystemEvents.SessionSwitch += TraySessionChanged;
     }
 
     private async Task<StickyNoteStore> GetStickyNotesAsync()
@@ -422,22 +436,79 @@ public partial class MainWindow : Window
         }
     }
 
+    private void TraySessionChanged(object sender, Microsoft.Win32.SessionSwitchEventArgs e)
+    {
+        if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock)
+            Dispatcher.InvokeAsync(ScheduleTrayRefresh);
+    }
+
+    private IntPtr TrayWindowMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int displayChanged = 0x007E, dpiChanged = 0x02E0, settingsChanged = 0x001A;
+        const int powerBroadcast = 0x0218, resumeAutomatic = 18, resumeSuspend = 7;
+        if (message is displayChanged or dpiChanged or settingsChanged
+            || (_taskbarCreated != 0 && message == _taskbarCreated)
+            || (message == powerBroadcast && wParam.ToInt32() is resumeAutomatic or resumeSuspend))
+            ScheduleTrayRefresh();
+        return IntPtr.Zero;
+    }
+
+    private void ScheduleTrayRefresh()
+    {
+        if (_exiting) return;
+        // Explorer can send several notifications while rebuilding the taskbar.
+        _trayRefresh.Stop();
+        _trayRefresh.Start();
+    }
+
+    private void RefreshTrayIcon(object? sender, EventArgs e)
+    {
+        _trayRefresh.Stop();
+        if (_exiting || _trayIcon is null || LoadBrandTrayIcon() is not { } next) return;
+        var previous = _ownedTrayIcon;
+        _trayIcon.Icon = next;
+        _ownedTrayIcon = next;
+        previous?.Dispose();
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int RegisterWindowMessage(string name);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string className, string? title);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForSystem();
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
     private static System.Drawing.Icon? LoadBrandTrayIcon()
     {
         try
         {
             var resource = Application.GetResourceStream(
-                new Uri("pack://application:,,,/Assets/Brand/jiyong-logo-64.png"));
+                new Uri("pack://application:,,,/Assets/Brand/jiyong-logo-256.png"));
             if (resource is null)
             {
                 return null;
             }
 
-            using var source = new Bitmap(resource.Stream);
+            var taskbar = FindWindow("Shell_TrayWnd", null);
+            uint dpi = taskbar == IntPtr.Zero ? 0 : GetDpiForWindow(taskbar);
+            if (dpi == 0) dpi = GetDpiForSystem();
+            const int smallIconWidth = 49;
+            var size = GetSystemMetricsForDpi(smallIconWidth, dpi);
+            if (size <= 0) size = 16;
+            using var stream = resource.Stream;
+            using var source = new Bitmap(stream);
             var visibleBounds = GetVisibleBounds(source);
             using var trayBitmap = new Bitmap(
-                64,
-                64,
+                size,
+                size,
                 System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             using (var graphics = Graphics.FromImage(trayBitmap))
             {
@@ -448,7 +519,7 @@ public partial class MainWindow : Window
                 graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
                 graphics.DrawImage(
                     source,
-                    new System.Drawing.Rectangle(1, 1, 62, 62),
+                    new System.Drawing.Rectangle(0, 0, size, size),
                     visibleBounds,
                     GraphicsUnit.Pixel);
             }
@@ -466,7 +537,7 @@ public partial class MainWindow : Window
         }
         catch (Exception error)
         {
-            DiagnosticLog.Write($"加载即用品牌托盘图标失败，使用系统默认图标：{error.Message}");
+            DiagnosticLog.Write($"加载即用品牌托盘图标失败：{error.Message}");
             return null;
         }
     }
