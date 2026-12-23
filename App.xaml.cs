@@ -1,6 +1,4 @@
 using System.Threading;
-using System.Runtime.InteropServices;
-using System.Runtime.Loader;
 using System.Windows;
 using Jiyong.Spike.Services;
 
@@ -13,7 +11,6 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        RegisterNativeLibraryResolver();
         DiagnosticLog.Write($"应用启动，参数：{string.Join(' ', e.Args)}");
 
         _singleInstanceMutex = new Mutex(true, "JiyongSpike.SingleInstance", out var isFirstInstance);
@@ -59,31 +56,6 @@ public partial class App : System.Windows.Application
         {
             DiagnosticLog.Write($"Everything 文件搜索运行环境预热失败：{error}");
         }
-    }
-
-    private static void RegisterNativeLibraryResolver()
-    {
-        var wrapperAssemblyPath = Path.Combine(AppContext.BaseDirectory, "ZXingCpp.dll");
-        if (!File.Exists(wrapperAssemblyPath))
-        {
-            throw new FileNotFoundException("未找到二维码原生识别包装程序集。", wrapperAssemblyPath);
-        }
-
-        var wrapperAssembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(wrapperAssemblyPath);
-        NativeLibrary.SetDllImportResolver(
-            wrapperAssembly,
-            (libraryName, _, _) =>
-            {
-                if (!string.Equals(libraryName, "ZXing", StringComparison.OrdinalIgnoreCase))
-                {
-                    return IntPtr.Zero;
-                }
-
-                var nativeLibraryPath = Path.Combine(AppContext.BaseDirectory, "ZXingNative.dll");
-                return File.Exists(nativeLibraryPath)
-                    ? NativeLibrary.Load(nativeLibraryPath)
-                    : IntPtr.Zero;
-            });
     }
 
     protected override void OnExit(ExitEventArgs e)

@@ -1,69 +1,9 @@
-using System.Drawing;
-using System.Drawing.Imaging;
-using System.Windows;
-using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using DrawingPixelFormat = System.Drawing.Imaging.PixelFormat;
-using Forms = System.Windows.Forms;
 
 namespace Jiyong.Spike.Services;
 
-public sealed class ScreenCaptureResult
-{
-    public required BitmapSource Image { get; init; }
-    public required Rectangle PixelBounds { get; init; }
-}
-
 public static class ScreenCaptureService
 {
-    public static ScreenCaptureResult CaptureVirtualDesktop()
-    {
-        var bounds = Forms.SystemInformation.VirtualScreen;
-        using var bitmap = new Bitmap(bounds.Width, bounds.Height, DrawingPixelFormat.Format32bppArgb);
-        using (var graphics = Graphics.FromImage(bitmap))
-        {
-            graphics.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy);
-        }
-
-        // 直接从 GDI 位图的像素缓冲区创建 WPF 图像，避免 GetHbitmap 再复制出一份
-        // 与虚拟桌面等大的 GDI 位图。内存紧张或多屏场景下可显著降低瞬时峰值。
-        var bitmapBounds = new Rectangle(0, 0, bitmap.Width, bitmap.Height);
-        var bitmapData = bitmap.LockBits(
-            bitmapBounds,
-            ImageLockMode.ReadOnly,
-            DrawingPixelFormat.Format32bppArgb);
-        try
-        {
-            if (bitmapData.Stride <= 0)
-            {
-                throw new InvalidOperationException("屏幕像素缓冲区的行跨度无效。");
-            }
-
-            var bufferSize = checked(bitmapData.Stride * bitmapData.Height);
-            var source = BitmapSource.Create(
-                bitmapData.Width,
-                bitmapData.Height,
-                96,
-                96,
-                PixelFormats.Bgra32,
-                null,
-                bitmapData.Scan0,
-                bufferSize,
-                bitmapData.Stride);
-            source.Freeze();
-
-            return new ScreenCaptureResult
-            {
-                Image = source,
-                PixelBounds = bounds
-            };
-        }
-        finally
-        {
-            bitmap.UnlockBits(bitmapData);
-        }
-    }
-
     public static void CopyImageToClipboard(BitmapSource image)
     {
         Exception? lastError = null;

@@ -43,6 +43,20 @@ if ($LASTEXITCODE -ne 0) {
     throw "即用发布失败，退出代码：$LASTEXITCODE"
 }
 
+# The self-contained desktop runtime may publish satellite assemblies independently.
+foreach ($culture in @('cs','de','es','fr','it','ja','ko','pl','pt-BR','ru','tr')) {
+    $folder = Join-Path $publishDirectory $culture
+    if (Test-Path -LiteralPath $folder) {
+        Get-ChildItem -LiteralPath $folder -File -Filter '*.resources.dll' | Remove-Item -Force
+        if (-not (Get-ChildItem -LiteralPath $folder -Force)) {
+            Remove-Item -LiteralPath $folder
+        }
+    }
+}
+if (Get-ChildItem -LiteralPath $publishDirectory -File -Filter 'ZXing*.dll') {
+    throw "发布目录仍包含旧截图组件。"
+}
+
 $snipLiteDirectory = Join-Path $publishDirectory "SnipLite"
 $snipLiteExecutable = Join-Path $snipLiteDirectory "sniplite.exe"
 $snipLiteSource = "4b8df10eac560ec0412b656c16f7f1eee59bd675"
@@ -125,7 +139,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "安装包编译失败，退出代码：$LASTEXITCODE"
 }
 
-$output = Join-Path $projectRoot "artifacts\installer\即用-安装程序-V1.0.33.exe"
+$output = Join-Path $projectRoot "artifacts\installer\即用-安装程序-V1.0.34.exe"
 if (-not (Test-Path -LiteralPath $output)) {
     throw "安装包编译结束，但未找到预期文件：$output"
 }
