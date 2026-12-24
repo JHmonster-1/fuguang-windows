@@ -32,6 +32,8 @@
     <PackageReference Include="Markdig" Version="0.40.0" />
     <None Update="ThirdPartyLicenses\Markdig-License.txt" CopyToPublishDirectory="PreserveNewest" />
     <Resource Include="Assets\Launcher\*.svg" />
+    <Resource Include="Assets\Launcher\search.raw" />
+    <Resource Include="Assets\Launcher\settings.raw" />
     <Resource Include="Assets\Brand\jiyong-logo-dark-figma.svg" />
     <Resource Include="Assets\Brand\jiyong-logo-256.png" />
     <None Include="Native\Everything\Everything64.dll"
