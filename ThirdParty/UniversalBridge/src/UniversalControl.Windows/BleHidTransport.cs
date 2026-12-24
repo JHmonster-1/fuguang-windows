@@ -33,13 +33,16 @@ public sealed class BleHidTransport : IHidTransport, IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly List<GattLocalCharacteristic> _characteristics = [];
     private GattServiceProvider? _provider;
-    private GattLocalCharacteristic? _keyboard, _mouse;
+    private GattLocalCharacteristic? _keyboard, _mouse, _consumer;
     private Radio? _radio;
     private TaskCompletionSource? _advertising;
     private volatile bool _enabled, _disposed;
     private bool _buildFailed;
     private int _advertisingIssued;
     private readonly object _snapshotGate = new();
+    private volatile HashSet<string> _consumerTargets = new(StringComparer.OrdinalIgnoreCase);
+    public bool CanToggleKeyboard(string targetId) => IsReady(targetId) && _consumerTargets.Contains(targetId);
+
     private volatile HashSet<string> _readyTargets = new(StringComparer.OrdinalIgnoreCase);
     private volatile PeerInfo[] _peers = [];
     private long _snapshotAt, _stateRevision;
@@ -140,6 +143,7 @@ public sealed class BleHidTransport : IHidTransport, IAsyncDisposable
         { if (bytes.Length != 1) return false; _leds[id] = bytes[0]; return true; });
         await ReferenceAsync(output, HidDescriptors.KeyboardReportId, HidDescriptors.ReportTypeOutput);
         _mouse = await InputAsync(HidDescriptors.MouseReportId, ReportKind.Mouse);
+        _consumer = await InputAsync(HidDescriptors.ConsumerReportId, ReportKind.Consumer);
         // Report protocol only: omit Protocol Mode and Boot characteristics rather than claiming boot support.
         Log?.Invoke(L.T("HID 0x1812、キーボード8バイト、マウス7バイト（横スクロール対応）を作成しました。"));
     }
@@ -186,8 +190,12 @@ public sealed class BleHidTransport : IHidTransport, IAsyncDisposable
     private async Task<GattLocalCharacteristic> InputAsync(byte id, ReportKind kind)
     {
         var characteristic = await CharacteristicAsync(HidDescriptors.Report, GattCharacteristicProperties.Read | GattCharacteristicProperties.Notify);
-        characteristic.ReadRequested += async (_, args) => await HandleReadAsync(args, peer => kind == ReportKind.Keyboard
-            ? _lastKeyboard.GetValueOrDefault(peer, new byte[8]) : _lastMouse.GetValueOrDefault(peer, new byte[7]));
+        characteristic.ReadRequested += async (_, args) => await HandleReadAsync(args, peer => kind switch
+        {
+            ReportKind.Keyboard => _lastKeyboard.GetValueOrDefault(peer, new byte[8]),
+            ReportKind.Mouse => _lastMouse.GetValueOrDefault(peer, new byte[7]),
+            _ => new byte[1]
+        });
         characteristic.SubscribedClientsChanged += SubscribersChanged;
         await ReferenceAsync(characteristic, id, HidDescriptors.ReportTypeInput);
         return characteristic;
@@ -340,6 +348,8 @@ public sealed class BleHidTransport : IHidTransport, IAsyncDisposable
         {
             if (revision != _stateRevision || _disposed) return;
             previous = _peers;
+            _consumerTargets = peers.Where(peer => Subscribed(_consumer, peer.Id))
+                .Select(peer => peer.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             _peers = peers; _readyTargets = peers.Where(peer => peer.Ready).Select(peer => peer.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             Interlocked.Exchange(ref _snapshotAt, Environment.TickCount64);
         }
@@ -373,7 +383,12 @@ public sealed class BleHidTransport : IHidTransport, IAsyncDisposable
     }
     private async Task<bool> NotifyTargetAsync(string targetId, HidFrame frame, CancellationToken cancellationToken)
     {
-        var characteristic = frame.Kind == ReportKind.Keyboard ? _keyboard : _mouse;
+        var characteristic = frame.Kind switch
+        {
+            ReportKind.Keyboard => _keyboard,
+            ReportKind.Mouse => _mouse,
+            _ => _consumer
+        };
         if (characteristic is null) return false;
         var client = characteristic.SubscribedClients.FirstOrDefault(c => c.Session.DeviceId.Id.Equals(targetId, StringComparison.OrdinalIgnoreCase) && c.Session.SessionStatus == GattSessionStatus.Active);
         if (client is null) return false;
@@ -385,7 +400,7 @@ public sealed class BleHidTransport : IHidTransport, IAsyncDisposable
         {
             if (revision != _stateRevision) return true;
             if (frame.Kind == ReportKind.Keyboard) _lastKeyboard[targetId] = frame.Payload.ToArray();
-            else _lastMouse[targetId] = [(byte)(frame.Payload[0] & 7), 0, 0, 0, 0, 0, 0];
+            else if (frame.Kind == ReportKind.Mouse) _lastMouse[targetId] = [(byte)(frame.Payload[0] & 7), 0, 0, 0, 0, 0, 0];
         }
         return true;
     }
@@ -398,6 +413,8 @@ public sealed class BleHidTransport : IHidTransport, IAsyncDisposable
         // even after subscription/radio notifications revoked the fast capture permission.
         if (_keyboard is not null && await NotifyTargetAsync(targetId, HidReports.Keyboard(0, []), cancellationToken)) sent++;
         if (_mouse is not null && await NotifyTargetAsync(targetId, HidReports.Mouse(0), cancellationToken)) sent++;
+        if (Subscribed(_consumer, targetId))
+            await NotifyTargetAsync(targetId, HidReports.Eject(false), cancellationToken);
         return sent;
     }
     public void Stop()
@@ -427,7 +444,7 @@ public sealed class BleHidTransport : IHidTransport, IAsyncDisposable
             foreach (var session in _sessions.Keys) session.SessionStatusChanged -= SessionChanged;
             foreach (var device in _devices.Values) { device.ConnectionStatusChanged -= DeviceChanged; device.Dispose(); }
             foreach (var characteristic in _characteristics) characteristic.SubscribedClientsChanged -= SubscribersChanged;
-            _devices.Clear(); _sessions.Clear(); _characteristics.Clear(); _keyboard = _mouse = null; _provider = null;
+            _devices.Clear(); _sessions.Clear(); _characteristics.Clear(); _keyboard = _mouse = _consumer = null; _provider = null;
         }
         finally { _refresh.Release(); _lifecycle.Release(); }
     }

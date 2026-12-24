@@ -19,6 +19,8 @@ public static class HidDescriptors
     public const byte KeyboardReportId = 1;
     public const byte MouseReportId    = 2;
 
+    public const byte ConsumerReportId = 3;
+
     public const byte ReportTypeInput  = 1;
     public const byte ReportTypeOutput = 2;
 
@@ -31,7 +33,7 @@ public static class HidDescriptors
     /// <summary>bcdHID 1.11, country code 0, NormallyConnectable (no remote wake).</summary>
     public static readonly byte[] HidInformationValue = [0x11, 0x01, 0x00, 0x02];
 
-    /// <summary>Composite descriptor: keyboard on report ID 1, mouse on report ID 2.</summary>
+    /// <summary>Composite descriptor: keyboard on report ID 1, mouse on report ID 2, Consumer Eject on report ID 3.</summary>
     public static readonly byte[] ReportMapValue =
     [
         // ---- Keyboard (Report ID 1) ----
@@ -113,6 +115,18 @@ public static class HidDescriptors
         0x0A, 0x38, 0x02, //     Usage (AC Pan)
         0x81, 0x06,       //     Input (Data,Var,Rel) - horizontal wheel, same signed 8-bit range
         0xC0,             //   End Collection
+        0xC0,             // End Collection
+
+        0x05, 0x0C,       // Consumer page
+        0x09, 0x01,       // Consumer Control
+        0xA1, 0x01,       // Application
+        0x85, ConsumerReportId,
+        0x09, 0xB8,       // Eject
+        0x15, 0x00, 0x25, 0x01,
+        0x75, 0x01, 0x95, 0x01,
+        0x81, 0x02,       // One button
+        0x75, 0x07, 0x95, 0x01,
+        0x81, 0x03,       // Seven padding bits
         0xC0              // End Collection
     ];
 }

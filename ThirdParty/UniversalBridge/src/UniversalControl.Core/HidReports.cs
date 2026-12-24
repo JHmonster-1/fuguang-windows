@@ -4,7 +4,7 @@ namespace UniversalControl.Core;
 
 [Flags]
 public enum MouseButtons : byte { None = 0, Left = 1, Right = 2, Middle = 4 }
-public enum ReportKind { Keyboard, Mouse }
+public enum ReportKind { Keyboard, Mouse, Consumer }
 public sealed record HidFrame(ReportKind Kind, byte[] Payload);
 
 public static class HidReports
@@ -30,9 +30,17 @@ public static class HidReports
         return new(ReportKind.Mouse, bytes);
     }
 
+    public static HidFrame Eject(bool pressed) => new(ReportKind.Consumer, [pressed ? (byte)1 : (byte)0]);
+
     public static void Validate(HidFrame frame)
     {
         if (!Enum.IsDefined(frame.Kind)) throw new ArgumentException("Unknown report kind.");
+        if (frame.Kind == ReportKind.Consumer)
+        {
+            if (frame.Payload.Length != 1 || frame.Payload[0] > 1)
+                throw new ArgumentException("Invalid Eject report.");
+            return;
+        }
         if (frame.Payload.Length != (frame.Kind == ReportKind.Keyboard ? 8 : 7))
             throw new ArgumentException("HID report length does not match the Report Map.");
         if (frame.Kind == ReportKind.Keyboard && frame.Payload[1] != 0)

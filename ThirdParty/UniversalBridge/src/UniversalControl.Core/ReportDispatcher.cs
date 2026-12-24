@@ -6,6 +6,7 @@ namespace UniversalControl.Core;
 public interface IHidTransport
 {
     bool IsReady(string targetId);
+    bool CanToggleKeyboard(string targetId) => false;
     Task SendAsync(string targetId, HidFrame frame, CancellationToken cancellationToken);
     async Task<int> ReleaseAsync(string targetId, CancellationToken cancellationToken)
     {

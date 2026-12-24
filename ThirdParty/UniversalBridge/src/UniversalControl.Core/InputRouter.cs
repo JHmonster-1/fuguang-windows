@@ -141,6 +141,15 @@ public sealed class InputRouter
                         : _settings.NextAppShortcut.Matches(vk, mods) ? GestureAction.NextApp : GestureAction.None;
                     if (action == GestureAction.None)
                         action = _settings.AdditionalShortcuts.FirstOrDefault(entry => entry.Enabled && entry.Binding.Matches(vk, mods))?.Action ?? GestureAction.None;
+                    // F8 is local to the active HID session. Configured bindings take priority.
+                    if (action == GestureAction.None && vk == 0x77 && mods == 0 &&
+                        _remoteKeys.Count == 0 && _remoteButtons == 0 && _transport.CanToggleKeyboard(_target!))
+                    {
+                        _quarantine.Add(id);
+                        if (_dispatcher.Enqueue(_target!, _epoch, HidReports.Eject(true)))
+                            _dispatcher.Enqueue(_target!, _epoch, HidReports.Eject(false));
+                        return true;
+                    }
                     if (action != GestureAction.None)
                     {
                         _quarantine.Add(id); // Consume the trigger, its repeats, and its eventual release.

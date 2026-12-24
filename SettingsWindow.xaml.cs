@@ -392,7 +392,10 @@ public partial class SettingsWindow : Window
             + $"鼠标：{(selected?.Mouse == true ? "已就绪" : "等待连接")}";
         if (controller is not null)
         {
-            IpadHotkeyHelp.Text = $"{controller.ActivationShortcut}  ·  {controller.ReturnShortcutText}";
+            var toggle = selected is not null && controller.Settings.IPadShortcutsEnabled
+                && controller.Transport.CanToggleKeyboard(selected.Id);
+            IpadHotkeyHelp.Text = $"{controller.ActivationShortcut}  ·  {controller.ReturnShortcutText}"
+                + (toggle ? "\n控制设备时按 F8 显示或隐藏屏幕键盘" : "");
         }
     }
 
