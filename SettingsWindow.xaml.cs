@@ -17,8 +17,9 @@ public partial class SettingsWindow : Window
     private UniversalControl.App.BridgeController? _displayedIpad;
     private bool _updatingIpad, _ipadBusy, _settingsClosed;
     private string? _ipadError;
-    private readonly BaiduImageTranslationService _imageTranslationService = new();
+    private readonly VolcengineImageTranslationService _imageTranslationService = new();
     private bool _isReady;
+    private bool _restoringTranslationLanguage;
     private bool _isRevertingStartupToggle;
 
     internal SettingsWindow(
@@ -57,6 +58,10 @@ public partial class SettingsWindow : Window
 
         StartWithWindowsToggle.IsChecked = _settings.General.StartWithWindows;
         HideAfterStartupToggle.IsChecked = _settings.General.HideWindowAfterStartup;
+        foreach (var language in VolcengineImageTranslationClient.TargetLanguages)
+            TranslationTargetLanguageInput.Items.Add(new ComboBoxItem { Tag = language.Code, Content = language.Name });
+        TranslationTargetLanguageInput.SelectedValue =
+            VolcengineImageTranslationClient.NormalizeTarget(_settings.Screenshot.TranslationTargetLanguage);
         RefreshTranslationCredentialState();
         LoadSnipSettings();
         LoadEverythingSettings();
@@ -513,11 +518,11 @@ public partial class SettingsWindow : Window
 
     private void SaveTranslationCredentialsButton_Click(object sender, RoutedEventArgs e)
     {
-        var appId = TranslationAppIdTextBox.Text.Trim();
-        var appSecret = TranslationAppSecretPasswordBox.Password.Trim();
+        var appId = TranslationAccessKeyIdTextBox.Text.Trim();
+        var appSecret = TranslationSecretAccessKeyPasswordBox.Password.Trim();
         if (string.IsNullOrWhiteSpace(appId) || string.IsNullOrWhiteSpace(appSecret))
         {
-            TranslationCredentialStatusText.Text = "请输入完整的 APP ID 和密钥。";
+            TranslationCredentialStatusText.Text = "请输入完整的 AK 和 SK。";
             TranslationCredentialStatusText.Foreground = new System.Windows.Media.SolidColorBrush(
                 System.Windows.Media.Color.FromRgb(255, 153, 153));
             return;
@@ -526,13 +531,13 @@ public partial class SettingsWindow : Window
         try
         {
             _imageTranslationService.SaveCredentials(appId, appSecret);
-            TranslationAppSecretPasswordBox.Clear();
-            RefreshTranslationCredentialState("配置已安全保存，截图翻译现已可用。");
-            DiagnosticLog.Write("百度图片翻译凭据已在设置中更新。");
+            TranslationSecretAccessKeyPasswordBox.Clear();
+            RefreshTranslationCredentialState("配置已安全保存，首次翻译时验证。");
+            DiagnosticLog.Write("火山引擎图片翻译凭据已在设置中更新。");
         }
         catch (Exception error)
         {
-            DiagnosticLog.Write($"保存百度图片翻译凭据失败：{error.GetType().Name}。");
+            DiagnosticLog.Write($"保存火山引擎图片翻译凭据失败：{error.GetType().Name}。");
             TranslationCredentialStatusText.Text = "保存失败，请稍后重试。";
             TranslationCredentialStatusText.Foreground = new System.Windows.Media.SolidColorBrush(
                 System.Windows.Media.Color.FromRgb(255, 153, 153));
@@ -541,20 +546,52 @@ public partial class SettingsWindow : Window
 
     private void ClearTranslationCredentialsButton_Click(object sender, RoutedEventArgs e)
     {
-        _imageTranslationService.ClearCredentials();
-        TranslationAppIdTextBox.Clear();
-        TranslationAppSecretPasswordBox.Clear();
-        RefreshTranslationCredentialState("尚未配置。请填写百度图片翻译 APP ID 和密钥。");
-        DiagnosticLog.Write("百度图片翻译凭据已从设置中清除。");
+        try
+        {
+            _imageTranslationService.ClearCredentials();
+            TranslationAccessKeyIdTextBox.Clear();
+            TranslationSecretAccessKeyPasswordBox.Clear();
+            RefreshTranslationCredentialState(_imageTranslationService.HasCredentials
+                ? "本地凭据已清除；环境变量仍然生效。"
+                : "尚未配置。请填写火山引擎 AK 和 SK。");
+            DiagnosticLog.Write("火山引擎图片翻译本地凭据已清除。");
+        }
+        catch (Exception error)
+        {
+            DiagnosticLog.Write($"清除火山引擎图片翻译凭据失败：{error.GetType().Name}。");
+            TranslationCredentialStatusText.Text = "清除失败，请重试。";
+        }
+    }
+
+    private void TranslationTargetLanguageInput_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_isReady || _restoringTranslationLanguage || TranslationTargetLanguageInput.SelectedValue is not string selected)
+            return;
+
+        var previous = VolcengineImageTranslationClient.NormalizeTarget(_settings.Screenshot.TranslationTargetLanguage);
+        _settings.Screenshot.TranslationTargetLanguage = VolcengineImageTranslationClient.NormalizeTarget(selected);
+        try
+        {
+            SaveSettings("截图翻译目标语言");
+        }
+        catch (Exception error)
+        {
+            _settings.Screenshot.TranslationTargetLanguage = previous;
+            _restoringTranslationLanguage = true;
+            TranslationTargetLanguageInput.SelectedValue = previous;
+            _restoringTranslationLanguage = false;
+            DiagnosticLog.Write($"保存截图翻译目标语言失败：{error.GetType().Name}。");
+            TranslationCredentialStatusText.Text = "语言保存失败，请重试。";
+        }
     }
 
     private void RefreshTranslationCredentialState(string? statusMessage = null)
     {
-        var configured = _imageTranslationService.TryGetConfiguredAppId(out var appId);
-        TranslationAppIdTextBox.Text = configured ? appId : string.Empty;
+        var configured = _imageTranslationService.TryGetConfiguredAccessKeyId(out var appId);
+        TranslationAccessKeyIdTextBox.Text = configured ? appId : string.Empty;
         TranslationCredentialStatusText.Text = statusMessage ?? (configured
             ? "已配置；密钥已加密保存，不会在此处显示。"
-            : "尚未配置，截图中的翻译按钮将保持置灰。");
+            : "尚未配置 AK / SK，请先保存配置。");
         TranslationCredentialStatusText.Foreground = new System.Windows.Media.SolidColorBrush(
             configured
                 ? System.Windows.Media.Color.FromRgb(139, 124, 248)

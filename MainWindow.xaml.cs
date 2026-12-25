@@ -41,7 +41,7 @@ public partial class MainWindow : Window
     private bool _openingStickyNoteHistory;
     private StickyNoteHistoryWindow? _stickyNoteHistory;
     private readonly Dictionary<Guid, StickyNoteWindow> _openStickyNotes = new();
-    private readonly BaiduImageTranslationService _imageTranslationService = new();
+    private readonly VolcengineImageTranslationService _imageTranslationService = new();
     private readonly SettingsService _settingsService = new();
     private readonly EverythingSearchService _everythingSearchService = new();
     private readonly AppSettings _settings;
@@ -730,12 +730,13 @@ public partial class MainWindow : Window
             }
 
             _trayIcon?.ShowBalloonTip(1200, "即用", "正在翻译截图…", Forms.ToolTipIcon.Info);
-            var result = await Task.Run(() => _imageTranslationService.TranslateAsync(image, "zh", CancellationToken.None));
+            var targetLanguage = VolcengineImageTranslationClient.NormalizeTarget(_settings.Screenshot.TranslationTargetLanguage);
+            var result = await Task.Run(() => _imageTranslationService.TranslateAsync(image, targetLanguage, CancellationToken.None));
             var window = new ScreenshotTranslationWindow(result, _diagnosticsMode);
             window.Show();
             window.Activate();
         }
-        catch (BaiduImageTranslationException error)
+        catch (VolcengineImageTranslationException error)
         {
             DiagnosticLog.Write($"截图翻译失败，错误码：{error.ErrorCode}。");
             ShowError(error.Message);
@@ -743,7 +744,7 @@ public partial class MainWindow : Window
         catch (Exception error) when (translate)
         {
             DiagnosticLog.Write($"截图翻译失败：{error.GetType().Name}。");
-            ShowError("截图翻译失败。请检查百度图片翻译配置和网络连接后再试。");
+            ShowError("截图翻译失败。请检查火山引擎图片翻译配置和网络连接后再试。");
         }
         catch (Exception error)
         {

@@ -76,6 +76,7 @@ public static class BindingColorThemes
 
 public sealed class ScreenshotSettings
 {
+    public string TranslationTargetLanguage { get; set; } = "zh";
     public bool IsRounded { get; set; }
     public bool AutomaticallyRecognizeQrCode { get; set; } = true;
     public bool AutomaticallyDetectPageElements { get; set; } = true;

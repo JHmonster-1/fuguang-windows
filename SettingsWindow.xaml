@@ -431,15 +431,16 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="34"/>
                                 <RowDefinition Height="38"/>
+                                <RowDefinition Height="38"/>
                                 <RowDefinition Height="36"/>
                             </Grid.RowDefinitions>
 
                             <StackPanel Grid.Row="0">
-                                <TextBlock Text="百度图片翻译"
+                                <TextBlock Text="火山引擎图片翻译"
                                            Foreground="{StaticResource SettingsPrimaryBrush}"
                                            FontSize="13"
                                            FontWeight="Medium"/>
-                                <TextBlock Text="使用截图翻译时，选区会发送至百度；普通截图和 OCR 在本机处理"
+                                <TextBlock Text="使用截图翻译时，选区会发送至火山引擎；普通截图和 OCR 在本机处理"
                                            Margin="0,2,0,0"
                                            Foreground="{StaticResource SettingsMutedBrush}"
                                            FontSize="10.5"/>
@@ -454,7 +455,7 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0"
-                                           Text="APP ID"
+                                           Text="AK" ToolTip="Access Key ID"
                                            Foreground="{StaticResource SettingsSecondaryBrush}"
                                            FontSize="11"
                                            VerticalAlignment="Center"/>
@@ -464,11 +465,11 @@
                                         BorderBrush="#1FFFFFFF"
                                         BorderThickness="1"
                                         CornerRadius="8">
-                                    <TextBox x:Name="TranslationAppIdTextBox"
+                                    <TextBox x:Name="TranslationAccessKeyIdTextBox"
                                              Style="{StaticResource SettingsTextBoxStyle}"/>
                                 </Border>
                                 <TextBlock Grid.Column="3"
-                                           Text="密钥"
+                                           Text="SK" ToolTip="Secret Access Key"
                                            Foreground="{StaticResource SettingsSecondaryBrush}"
                                            FontSize="11"
                                            VerticalAlignment="Center"/>
@@ -478,12 +479,21 @@
                                         BorderBrush="#1FFFFFFF"
                                         BorderThickness="1"
                                         CornerRadius="8">
-                                    <PasswordBox x:Name="TranslationAppSecretPasswordBox"
+                                    <PasswordBox x:Name="TranslationSecretAccessKeyPasswordBox"
                                                  Style="{StaticResource SettingsPasswordBoxStyle}"/>
                                 </Border>
                             </Grid>
 
                             <Grid Grid.Row="2">
+                                <TextBlock Text="目标语言" Foreground="{StaticResource SettingsSecondaryBrush}"
+                                           FontSize="11" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="TranslationTargetLanguageInput"
+                                          Style="{StaticResource SettingsChoiceStyle}" Width="180" Height="28"
+                                          HorizontalAlignment="Right" VerticalAlignment="Center" SelectedValuePath="Tag"
+                                          SelectionChanged="TranslationTargetLanguageInput_Changed"/>
+                            </Grid>
+
+                            <Grid Grid.Row="3">
                                 <TextBlock x:Name="TranslationCredentialStatusText"
                                            HorizontalAlignment="Left"
                                            VerticalAlignment="Center"

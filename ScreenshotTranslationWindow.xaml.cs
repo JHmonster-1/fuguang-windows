@@ -11,7 +11,7 @@ public partial class ScreenshotTranslationWindow : Window
     private readonly BitmapSource? _image;
     private readonly bool _diagnosticsMode;
 
-    public ScreenshotTranslationWindow(BaiduImageTranslationResult result, bool diagnosticsMode)
+    public ScreenshotTranslationWindow(VolcengineImageTranslationResult result, bool diagnosticsMode)
     {
         InitializeComponent();
         _image = result.PastedImage;
@@ -24,7 +24,7 @@ public partial class ScreenshotTranslationWindow : Window
             ImageActions.Visibility = Visibility.Collapsed;
             TranslationText.Visibility = Visibility.Visible;
             TranslationText.Text = string.IsNullOrWhiteSpace(result.TranslatedText)
-                ? "百度图片翻译未返回可展示的译文。"
+                ? "火山引擎图片翻译未返回可展示的译文。"
                 : result.TranslatedText;
         }
     }
