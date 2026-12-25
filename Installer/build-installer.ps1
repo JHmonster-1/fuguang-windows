@@ -139,7 +139,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "安装包编译失败，退出代码：$LASTEXITCODE"
 }
 
-$output = Join-Path $projectRoot "artifacts\installer\即用-安装程序-V1.0.36.exe"
+$output = Join-Path $projectRoot "artifacts\installer\即用-安装程序-V1.0.37.exe"
 if (-not (Test-Path -LiteralPath $output)) {
     throw "安装包编译结束，但未找到预期文件：$output"
 }
