@@ -710,6 +710,7 @@ public partial class MainWindow : Window
         _isSelectingScreenshot = true;
         _hotkeyService?.UnregisterPanelKeys();
         Hide();
+        var translationStage = "capture";
 
         try
         {
@@ -731,20 +732,24 @@ public partial class MainWindow : Window
 
             _trayIcon?.ShowBalloonTip(1200, "即用", "正在翻译截图…", Forms.ToolTipIcon.Info);
             var targetLanguage = VolcengineImageTranslationClient.NormalizeTarget(_settings.Screenshot.TranslationTargetLanguage);
-            var result = await Task.Run(() => _imageTranslationService.TranslateAsync(image, targetLanguage, CancellationToken.None));
+            translationStage = "translate";
+            // Keep access to the captured WPF frame on its original dispatcher.
+            // The asynchronous HTTP request yields the UI thread while waiting for the service.
+            var result = await _imageTranslationService.TranslateAsync(image, targetLanguage, CancellationToken.None);
+            translationStage = "display";
             var window = new ScreenshotTranslationWindow(result, _diagnosticsMode);
             window.Show();
             window.Activate();
         }
         catch (VolcengineImageTranslationException error)
         {
-            DiagnosticLog.Write($"截图翻译失败，错误码：{error.ErrorCode}。");
+            DiagnosticLog.Write($"截图翻译失败，阶段：{translationStage}，错误码：{error.ErrorCode}。");
             ShowError(error.Message);
         }
         catch (Exception error) when (translate)
         {
-            DiagnosticLog.Write($"截图翻译失败：{error.GetType().Name}。");
-            ShowError("截图翻译失败。请检查火山引擎图片翻译配置和网络连接后再试。");
+            VolcengineImageTranslationService.LogStageFailure(translationStage, error);
+            ShowError($"截图翻译失败（{translationStage} / {error.GetType().Name}）。请重试或查看诊断日志。");
         }
         catch (Exception error)
         {

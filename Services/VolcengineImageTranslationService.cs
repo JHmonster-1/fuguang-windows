@@ -78,10 +78,39 @@ public sealed class VolcengineImageTranslationService
                 "credentials_missing");
         }
 
-        var encodedImage = EncodeImage(image);
-        var payload = await new VolcengineImageTranslationClient(HttpClient).TranslateAsync(
-            encodedImage, VolcengineImageTranslationClient.NormalizeTarget(targetLanguage),
-            accessKeyId, secretAccessKey, cancellationToken).ConfigureAwait(false);
+        return await TranslateWithClientAsync(image, targetLanguage, accessKeyId, secretAccessKey,
+            new VolcengineImageTranslationClient(HttpClient), cancellationToken);
+    }
+
+    // WPF image objects remain on the caller's dispatcher. Keep the network operation
+    // asynchronous and stage diagnostics free of request bodies, keys or OCR text.
+    internal static async Task<VolcengineImageTranslationResult> TranslateWithClientAsync(
+        BitmapSource image, string targetLanguage, string accessKeyId, string secretAccessKey,
+        VolcengineImageTranslationClient client, CancellationToken cancellationToken)
+    {
+        byte[] encodedImage;
+        try
+        {
+            encodedImage = EncodeImage(image);
+        }
+        catch (Exception error) when (error is not VolcengineImageTranslationException and not OperationCanceledException)
+        {
+            LogStageFailure("encode", error);
+            throw;
+        }
+
+        VolcengineTranslationPayload payload;
+        try
+        {
+            payload = await client.TranslateAsync(encodedImage,
+                VolcengineImageTranslationClient.NormalizeTarget(targetLanguage),
+                accessKeyId, secretAccessKey, cancellationToken);
+        }
+        catch (Exception error) when (error is not VolcengineImageTranslationException and not OperationCanceledException)
+        {
+            LogStageFailure("request", error);
+            throw;
+        }
 
         BitmapSource? translatedImage = null;
         if (payload.ImageBytes is { Length: > 0 } imageBytes)
@@ -97,7 +126,7 @@ public sealed class VolcengineImageTranslationService
             }
             catch (Exception error) when (error is ArgumentException or FormatException or NotSupportedException or IOException or InvalidOperationException)
             {
-                DiagnosticLog.Write($"截图翻译返回图片解码失败：{error.GetType().Name}。");
+                LogStageFailure("decode", error);
             }
         }
         if (translatedImage is null && string.IsNullOrWhiteSpace(payload.TranslatedText))
@@ -105,6 +134,18 @@ public sealed class VolcengineImageTranslationService
 
         return new VolcengineImageTranslationResult(translatedImage, payload.SourceText,
             payload.TranslatedText, payload.SourceLanguage, VolcengineImageTranslationClient.NormalizeTarget(targetLanguage));
+    }
+
+    internal static void LogStageFailure(string stage, Exception error)
+    {
+        // Only log method names (not exception messages, source paths, or user content).
+        var frames = (new System.Diagnostics.StackTrace(error, false).GetFrames() ?? [])
+            .Take(6).Select(frame =>
+            {
+                var method = frame.GetMethod();
+                return $"{method?.DeclaringType?.FullName}.{method?.Name}";
+            });
+        DiagnosticLog.Write($"截图翻译失败：{stage} / {error.GetType().Name} / 0x{error.HResult:X8} / {string.Join(" > ", frames)}");
     }
 
     private static bool TryGetCredentials(out string accessKeyId, out string secretAccessKey)
