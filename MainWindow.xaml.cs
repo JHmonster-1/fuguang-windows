@@ -862,7 +862,7 @@ public partial class MainWindow : Window
 
         bool CanPaste() => active && target != IntPtr.Zero && GetForegroundWindow() == target
             && ClipboardHistoryMonitor.GetClipboardSequenceNumber() == sequence;
-        if (CanPaste() && await DesktopService.PasteAsync(CanPaste)) return;
+        if (CanPaste() && await DesktopService.PasteAsync(CanPaste, target)) return;
 
         var replaced = ClipboardHistoryMonitor.GetClipboardSequenceNumber() != sequence;
         DiagnosticLog.Write($"自动粘贴未完成，目标前台={GetForegroundWindow() == target}，剪贴板变化={replaced}。");

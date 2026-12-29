@@ -46,11 +46,33 @@ public static class DesktopService
         SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
     }
 
-    internal static async Task<bool> PasteAsync(Func<bool> isTargetFocused)
+    internal static async Task<bool> PasteAsync(Func<bool> isTargetFocused, IntPtr target = default)
     {
         for (var attempt = 0; attempt < 20 && IsAnyModifierPressed(); attempt++)
             await Task.Delay(25);
 
+        // Electron can activate its top-level window before restoring editor focus.
+        if (target != IntPtr.Zero && IsChromiumWindow(target))
+        {
+            IntPtr previous = IntPtr.Zero;
+            int stable = 0;
+            for (int i = 0; i < 20; i++)
+            {
+                if (!isTargetFocused()) return false;
+                var info = new GuiThreadInfo { Size = Marshal.SizeOf<GuiThreadInfo>() };
+                var focus = GetGUIThreadInfo(0, ref info) && info.Active == target
+                    ? info.Focus : IntPtr.Zero;
+                stable = focus != IntPtr.Zero && focus == previous ? stable + 1 : 0;
+                if (stable >= 4) break;
+                previous = focus;
+                await Task.Delay(15);
+            }
+            if (stable < 4)
+            {
+                DiagnosticLog.Write("自动粘贴取消：Chromium 输入焦点未稳定。");
+                return false;
+            }
+        }
         if (IsAnyModifierPressed() || !isTargetFocused()) return false;
         var inputs = new[]
         {
@@ -60,6 +82,8 @@ public static class DesktopService
             CreateKeyboardInput(VkControl, KeyEventKeyUp)
         };
         var sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
+        if (sent != 4)
+            DiagnosticLog.Write($"自动粘贴 SendInput 接受 {sent}/4，Win32={Marshal.GetLastWin32Error()}。");
         if (sent is > 0 and < 4)
         {
             var release = new[] { CreateKeyboardInput(VkV, KeyEventKeyUp), CreateKeyboardInput(VkControl, KeyEventKeyUp) };
@@ -68,6 +92,30 @@ public static class DesktopService
         // Once V-down was accepted, the target may already have pasted.
         return sent >= 2;
     }
+
+    private static bool IsChromiumWindow(IntPtr target)
+    {
+        var name = new System.Text.StringBuilder(128);
+        return GetClassName(target, name, name.Capacity) > 0
+            && name.ToString().StartsWith("Chrome_WidgetWin_", StringComparison.Ordinal);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GuiThreadInfo
+    {
+        public int Size, Flags;
+        public IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret;
+        public int Left, Top, Right, Bottom;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetGUIThreadInfo(uint threadId, ref GuiThreadInfo info);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int capacity);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint MapVirtualKey(uint code, uint mode);
 
     private static bool IsAnyModifierPressed()
     {
@@ -93,6 +141,7 @@ public static class DesktopService
                 Keyboard = new KeyboardInput
                 {
                     VirtualKey = virtualKey,
+                    ScanCode = virtualKey is VkControl or VkV ? (ushort)MapVirtualKey(virtualKey, 0) : (ushort)0,
                     Flags = flags
                 }
             }

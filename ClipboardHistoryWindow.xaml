@@ -142,6 +142,7 @@
                      ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                      VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.CacheLength="0"
+                     ScrollViewer.ScrollChanged="Results_ScrollChanged"
                      PreviewMouseLeftButtonUp="Results_Click" AutomationProperties.Name="剪贴板历史结果">
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
@@ -180,6 +181,14 @@
                     Background="{StaticResource PanelBrush}" Padding="14,9">
                 <DockPanel LastChildFill="True">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button x:Name="BackToTop" Visibility="Collapsed" Click="BackToTop_Click"
+                                Style="{StaticResource ActionButton}" Width="32" Padding="0" Margin="0,0,6,0"
+                                ToolTip="回到顶部" AutomationProperties.Name="回到顶部">
+                            <Path Data="M 2,2 H 14 M 3,10 L 8,5 L 13,10 M 8,5 V 15"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"/>
+                        </Button>
                         <Button Content="清空" Click="Clear_Click" Style="{StaticResource ActionButton}"/>
                         <Button Content="删除" Click="Delete_Click" Style="{StaticResource ActionButton}" Margin="6,0,0,0"/>
                         <Button Content="粘贴" Click="Paste_Click" Style="{StaticResource ActionButton}" Margin="6,0,0,0"

@@ -257,6 +257,21 @@ public partial class ClipboardHistoryWindow : Window
         }
     }
 
+    private ScrollViewer? _resultsScroll;
+
+    private void Results_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.OriginalSource is not ScrollViewer viewer || viewer.TemplatedParent != Results) return;
+        _resultsScroll = viewer;
+        BackToTop.Visibility = e.VerticalOffset > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void BackToTop_Click(object sender, RoutedEventArgs e)
+    {
+        _resultsScroll?.ScrollToTop();
+        Query.Focus();
+    }
+
     private async void Results_Click(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is not DependencyObject element
