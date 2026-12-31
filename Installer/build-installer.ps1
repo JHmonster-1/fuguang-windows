@@ -59,11 +59,9 @@ if (Get-ChildItem -LiteralPath $publishDirectory -File -Filter 'ZXing*.dll') {
 
 $snipLiteDirectory = Join-Path $publishDirectory "SnipLite"
 $snipLiteExecutable = Join-Path $snipLiteDirectory "sniplite.exe"
-$snipLiteSource = "4b8df10eac560ec0412b656c16f7f1eee59bd675"
+$snipLiteSource = "f6eedcbd8e24f294ca2e6e0a1e670723e1d9e247"
 $snipLitePatch = Join-Path $projectRoot "ThirdParty\SnipLite\jiyong-toolbar.patch"
-if (-not (Get-Command gcc -ErrorAction SilentlyContinue) -or -not (Get-Command windres -ErrorAction SilentlyContinue)) {
-    throw "请把 MinGW-w64 x64 的 gcc 和 windres 加入 PATH。"
-}
+if ((& zig version) -ne '0.17.1') { throw "请安装 Zig 0.17.1。" }
 
 Write-Host "正在构建带翻译工具栏的 SnipLite……"
 $sourceDirectory = Join-Path ([System.IO.Path]::GetTempPath()) ("jiyong-sniplite-" + [Guid]::NewGuid().ToString("N"))
@@ -85,15 +83,21 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "SnipLite 翻译补丁与上游源码不匹配。" }
     & git -C $checkout checkout-index --all
     if ($LASTEXITCODE -ne 0) { throw "无法写入带补丁的 SnipLite 源码。" }
-    & (Join-Path $checkout "build.bat")
-    if ($LASTEXITCODE -ne 0) { throw "SnipLite 编译失败，退出代码：$LASTEXITCODE。" }
-
-    $builtExecutable = Join-Path $checkout "build\sniplite.exe"
-    $builtCli = Join-Path $checkout "build\sniplite.com"
-    $version = & $builtCli version
-    if ($LASTEXITCODE -ne 0 -or $version -notmatch "sniplite 1\.7\.2") {
+    Push-Location $checkout
+    try {
+        & zig build test -Dedition=portable_full --summary all
+        if ($LASTEXITCODE -ne 0) { throw "SnipLite 测试失败。" }
+        & zig build -Dedition=portable_full
+        if ($LASTEXITCODE -ne 0) { throw "SnipLite 编译失败。" }
+    } finally { Pop-Location }
+    $builtExecutable = Join-Path $checkout "zig-out\bin\sniplite.exe"
+    $info = (Get-Item -LiteralPath $builtExecutable).VersionInfo
+    if ($info.FileMajorPart -ne 2 -or $info.FileMinorPart -ne 0 -or $info.FileBuildPart -ne 0) {
         throw "构建后的 SnipLite 版本校验失败。"
     }
+    $probe = Start-Process -FilePath $builtExecutable -ArgumentList 'version' -PassThru
+    if (-not $probe.WaitForExit(15000)) { $probe.Kill(); throw "SnipLite 启动超时。" }
+    if ($probe.ExitCode -ne 0) { throw "SnipLite CLI 启动失败。" }
     New-Item -ItemType Directory -Path $snipLiteDirectory -Force | Out-Null
     Copy-Item -LiteralPath $builtExecutable -Destination $snipLiteExecutable
 }
@@ -139,7 +143,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "安装包编译失败，退出代码：$LASTEXITCODE"
 }
 
-$output = Join-Path $projectRoot "artifacts\installer\即用-安装程序-V1.0.38.exe"
+$output = Join-Path $projectRoot "artifacts\installer\即用-安装程序-V1.0.39.exe"
 if (-not (Test-Path -LiteralPath $output)) {
     throw "安装包编译结束，但未找到预期文件：$output"
 }

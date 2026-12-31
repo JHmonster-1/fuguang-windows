@@ -1,260 +1,297 @@
-diff --git a/src/common.h b/src/common.h
-index 18c1012..bacf2cd 100644
---- a/src/common.h
-+++ b/src/common.h
-@@ -24,10 +24,10 @@
- #define SNIPLITE_VERSION L"1.7.2"
- 
- #ifndef DAEMON_CLASS
--#define DAEMON_CLASS L"sniplite.daemon"
-+#define DAEMON_CLASS L"jiyong.sniplite.daemon"
- #endif
- #ifndef DAEMON_MUTEX
--#define DAEMON_MUTEX L"Local\\sniplite.daemon"
-+#define DAEMON_MUTEX L"Local\\jiyong.sniplite.daemon"
- #endif
- 
- /* IPC over WM_COPYDATA. Request payload: cwd, then argv, separated by IPC_SEP. */
-diff --git a/src/draw.S b/src/draw.S
-index 934e0fc..412b91d 100644
---- a/src/draw.S
-+++ b/src/draw.S
-@@ -3900,7 +3900,7 @@ ENDF
-         .quad .Lic_rect, .Lic_ellipse, .Lic_line, .Lic_arrow, .Lic_pen, .Lic_marker, 0
-         .quad .Lic_text, .Lic_number, .Lic_spot, .Lic_lens, .Lic_undo, .Lic_redo, .Lic_pin, .Lic_save
-         .quad .Lic_close, .Lic_ok, .Lic_ocr, .Lic_ocrcopy, .Lic_long, .Lic_front, .Lic_back, .Lic_rec, .Lic_more
--        .quad .Lic_random_mosaic
-+        .quad .Lic_random_mosaic, .Lic_translate
- .Lic_table_end:
-         .balign 4
- #include "draw_icons.inc"
-diff --git a/src/draw_icons.inc b/src/draw_icons.inc
-index 96efc50..fd1987f 100644
---- a/src/draw_icons.inc
-+++ b/src/draw_icons.inc
-@@ -294,3 +294,28 @@
-         .byte 1, 2, 1, 0
-         .float 10, 9.85, 10, 10.15
-         .byte 0, 0, 0, 0
-+
-+/* Translate: a Latin A and a compact 文, stroked like the OCR icons. */
-+.Lic_translate:
-+        .byte 1, 3, 0, 0
-+        .long 0x40200000, 0x41300000
-+        .long 0x40C00000, 0x40400000
-+        .long 0x41180000, 0x41300000
-+        .byte 1, 2, 0, 0
-+        .long 0x40800000, 0x41000000
-+        .long 0x41000000, 0x41000000
-+        .byte 1, 2, 0, 0
-+        .long 0x41280000, 0x41200000
-+        .long 0x41900000, 0x41200000
-+        .byte 1, 2, 0, 0
-+        .long 0x41640000, 0x41000000
-+        .long 0x41640000, 0x41200000
-+        .byte 1, 3, 0, 0
-+        .long 0x41400000, 0x413CCCCD
-+        .long 0x41633333, 0x4174CCCD
-+        .long 0x41900000, 0x41900000
-+        .byte 1, 3, 0, 0
-+        .long 0x4185999A, 0x413CCCCD
-+        .long 0x41633333, 0x4174CCCD
-+        .long 0x41280000, 0x41900000
-+        .byte 0, 0, 0, 0
-diff --git a/src/lang_text.h b/src/lang_text.h
-index 6c5d482..6be37b2 100644
---- a/src/lang_text.h
-+++ b/src/lang_text.h
-@@ -1223,6 +1223,9 @@ X(K_SPACE, "空格", "空白鍵", "Space", "Space", "Space", "Espace", "Leertast
- X(K_ENTER_SPACE, "Enter 或空格", "Enter 或空白鍵", "Enter or Space", "Enter または Space", "Enter 또는 Space",
-   "Entrée ou Espace", "Eingabe oder Leertaste", "Intro o Espacio")
- 
-+X(TIP_TRANSLATE, "翻译选区", "翻譯選區", "Translate selection", "選択範囲を翻訳", "선택 영역 번역",
-+  "Traduire la sélection", "Auswahl übersetzen", "Traducir selección")
-+
- #endif
- 
- #include "pref_text.inc"
-diff --git a/src/main.c b/src/main.c
-index 915ccec..048826b 100644
---- a/src/main.c
-+++ b/src/main.c
-@@ -880,6 +880,7 @@ typedef struct {
-     RECT r;                   /* the selection on the screen; empty when none was made */
-     bool clip, pin, folder;   /* the outputs asked for in place of the copy: also out, a file or a folder */
-     bool json;
-+    bool translate_only, translate_clicked;
-     bool saved, copied, pinned, used_copy_destinations;
-     WCHAR out[MAX_PATH * 2];
-     WCHAR file[MAX_PATH * 2]; /* the file written, or that could not be */
-@@ -968,7 +969,7 @@ static int capture_now(RECT sr, WCHAR *path, bool folder, bool clip, bool pin, b
- 
- static int cmd_capture(int argc, WCHAR **argv, const WCHAR *cwd, HWND reply, Str *out)
- {
--    static const WCHAR *flags[] = {L"--json", L"--full", L"--clip", L"--pin", L"--wait", L"--once", NULL};
-+    static const WCHAR *flags[] = {L"--json", L"--full", L"--clip", L"--pin", L"--wait", L"--once", L"--jiyong-translate", NULL};
-     static const WCHAR *opts[] = {L"--rect", L"--out", NULL};
-     if (!args_valid(argc, argv, flags, opts, 0, out))
-         return EXIT_USAGE;
-@@ -980,6 +981,9 @@ static int cmd_capture(int argc, WCHAR **argv, const WCHAR *cwd, HWND reply, Str
-     bool pin = capture_option_index(argc, argv, L"--pin") != 0;
-     bool json = capture_option_index(argc, argv, L"--json") != 0;
-     bool wait = reply && capture_option_index(argc, argv, L"--wait");
-+    bool translate = capture_option_index(argc, argv, L"--jiyong-translate") != 0;
-+    if (translate && (!file || !capture_option_index(argc, argv, L"--wait") || rect || full || clip || pin))
-+        return EXIT_USAGE;
-     WCHAR path[MAX_PATH * 2];
-     bool folder = false;
-     if (ov_active()) {
-@@ -991,11 +995,14 @@ static int cmd_capture(int argc, WCHAR **argv, const WCHAR *cwd, HWND reply, Str
-             str_addf(out, T(SAVE_FAILED), path);
-             return EXIT_FAIL;
+diff --git a/src/capture/session.zig b/src/capture/session.zig
+index c07da04..ea79a48 100644
+--- a/src/capture/session.zig
++++ b/src/capture/session.zig
+@@ -2840,6 +2840,12 @@ pub const OverlaySession = struct {
+             .action_rec => self.run_selection(.record),
+             .action_long => self.run_selection(.long),
+             .action_close => self.leave(.close),
++            .action_translate => {
++                if (!toolbar.translation_enabled or self.pin_edit) return;
++                toolbar.translating = true;
++                defer toolbar.translating = false;
++                self.confirm_image();
++            },
+             .action_ok => self.confirm_image(),
+             else => {},
          }
-+        if (translate && folder)
-+            return EXIT_USAGE;
-         if (K.phase == CAP_CLOSED || K.phase == CAP_LONG) /* the one before is told first */
-             capture_end(K.how);
-         memset(&K, 0, sizeof K);
-         K.phase = CAP_OPEN;
-         K.waiter = wait ? reply : NULL;
-+        K.translate_only = translate;
-         K.clip = clip, K.pin = pin, K.folder = folder, K.json = json;
-         if (file)
-             lstrcpyW(K.out, path);
-@@ -1740,7 +1747,26 @@ static bool folder_file(WCHAR *path, POINT at)
+diff --git a/src/core/cli.zig b/src/core/cli.zig
+index 7a68d54..83a4c6d 100644
+--- a/src/core/cli.zig
++++ b/src/core/cli.zig
+@@ -292,6 +292,8 @@ pub fn parse(comptime windows: bool, args: anytype, req: *Request) bool {
+                     req.flags |= clip;
+                 } else if (eq(a, "--pin")) {
+                     req.flags |= pin;
++                } else if (windows and eq(a, "--jiyong-translate")) {
++                    req.flags |= 16384;
+                 } else if (eq(a, "--wait")) {
+                     req.flags |= wait;
+                 } else if (eq(a, "--once")) {
+@@ -314,6 +316,7 @@ pub fn parse(comptime windows: bool, args: anytype, req: *Request) bool {
+     if (req.verb == .record and req.page == 0) req.page = 1;
+     if ((req.verb == .edit or req.verb == .pins) and req.page == 0) return false;
+     if (req.flags & (full | region) == full | region or req.flags & (force_gdi | force_dxgi) == force_gdi | force_dxgi) return false;
++    if (req.flags & 16384 != 0 and (req.path == 0 or req.flags & wait == 0 or req.flags & (pin | clip | full | region) != 0)) return false;
+     if (req.verb == .capture and req.path == 0 and req.flags & pin == 0) req.flags |= clip;
+     return true;
+ }
+diff --git a/src/edition_test.zig b/src/edition_test.zig
+index 029da39..84c7b63 100644
+--- a/src/edition_test.zig
++++ b/src/edition_test.zig
+@@ -196,3 +196,14 @@ test "disk history defaults on independently of legacy persistence and the maste
+         try expect(copy.keep_history and !copy.cache_history_on_disk);
+     }
+ }
++
++test "Jiyong toolbar only writes to an explicit waiting capture" {
++    const cli = @import("core/cli.zig");
++    var req: cli.Request = undefined;
++    const args: []const [*:0]const u8 = &.{ "sniplite", "capture", "--once", "--wait", "--out", "result.png", "--jiyong-translate" };
++    try expect(cli.parse(true, args, &req));
++    try expect(req.flags & 16384 != 0 and req.path == 5);
++    try expect(cli.parse(true, args[0..6], &req));
++    try expect(req.flags & 16384 == 0);
++    try expect(!cli.parse(true, @as([]const [*:0]const u8, &.{ "sniplite", "capture", "--wait", "--jiyong-translate" }), &req));
++}
+diff --git a/src/main.zig b/src/main.zig
+index d616846..a102b47 100644
+--- a/src/main.zig
++++ b/src/main.zig
+@@ -224,6 +224,14 @@ pub export fn snip_core_capture_to(full: bool, rect: ?*const types.Rect, callbac
+     return snip_core_capture_image(full, rect, callback, ctx, true);
  }
  
- /* Did `capture` ask for outputs in place of the copy? */
--static bool capture_asked(const Capture *capture) { return capture->out[0] || capture->clip || capture->pin; }
-+static bool capture_asked(const Capture *capture)
-+{
-+    return (!capture->translate_only || capture->translate_clicked) &&
-+           (capture->out[0] || capture->clip || capture->pin);
++pub export fn jiyong_enable_translation(enabled: bool) callconv(.c) void {
++    @import("ui/views/capture_bar.zig").translation_enabled = enabled;
 +}
 +
-+static bool jiyong_translate_available(void)
-+{
-+    return K.phase == CAP_OPEN && K.translate_only && !image_editing;
++pub export fn jiyong_translating() callconv(.c) bool {
++    return @import("ui/views/capture_bar.zig").translating;
 +}
 +
-+void finish(int action);
-+void jiyong_translate_selection(void)
-+{
-+    if (!jiyong_translate_available())
-+        return;
-+    K.translate_clicked = true;
-+    finish(ACT_COPY);
-+    K.translate_clicked = false;
-+}
- 
- /* Tell the waiting caller what came out after the overlay or long screenshot has closed. */
- static void capture_end(int how)
-@@ -2356,7 +2382,9 @@ void prepare_capture_order(void)
- {
-     static int last = -1;
-     bool can_record = !image_editing && !g_rec_busy;
--    int mode = (ocr_there ? 1 : 0) | (image_editing ? 2 : 0) | (can_record ? 4 : 0);
-+    bool can_translate = jiyong_translate_available();
-+    int mode = (ocr_there ? 1 : 0) | (image_editing ? 2 : 0) | (can_record ? 4 : 0) |
-+               (can_translate ? 8 : 0);
-     if (mode == last)
-         return;
-     last = mode;
-@@ -2364,7 +2392,7 @@ void prepare_capture_order(void)
-     for (int i = 0; i < TB_ITEMS; ++i) {
-         int id = kTbOrder[i];
-         if (((id == B_OCR || id == B_OCRCOPY) && !ocr_there) || (id == B_LONG && image_editing) ||
--            (id == B_REC && !can_record))
-+            (id == B_REC && !can_record) || (id == B_TRANSLATE && !can_translate))
-             continue;
-         capture_order[capture_count++] = id;
+ pub export fn snip_core_capture_image(full: bool, rect: ?*const types.Rect, callback: ?overlay.CaptureSink, ctx: ?*anyopaque, want_png: bool) callconv(.c) bool {
+     const state = &(core_state orelse return false);
+     return state.session.capture_to(full, rect, callback orelse return false, ctx, want_png);
+diff --git a/src/platform/windows/win_cli.c b/src/platform/windows/win_cli.c
+index ac1d50d..f311cbf 100644
+--- a/src/platform/windows/win_cli.c
++++ b/src/platform/windows/win_cli.c
+@@ -217,7 +217,7 @@ static int send_reply(HWND caller, int code, const char *text) {
+ /* A second start may arrive while the first is still creating windows. */
+ HWND win_cli_find(bool wait) {
+     for (int i = 0;; ++i) {
+-        HWND hwnd = FindWindowExW(HWND_MESSAGE, NULL, L"sniplite_next.daemon", NULL);
++        HWND hwnd = FindWindowExW(HWND_MESSAGE, NULL, L"jiyong.sniplite.daemon", NULL);
+         if (hwnd || !wait || i >= 100) return hwnd;
+         Sleep(10);
      }
-@@ -2656,6 +2684,8 @@ int overlay_more(void)
-         if (!image_editing) {
-             capture_menu_item(menu, B_LONG, S_TIP_LONG, 0);
-             capture_menu_item(menu, B_REC, S_TIP_REC, g_rec_busy ? MF_GRAYED : 0);
-+            if (jiyong_translate_available())
-+                capture_menu_item(menu, B_TRANSLATE, S_TIP_TRANSLATE, 0);
+@@ -347,6 +347,10 @@ static int status(win_context_t *win, const request_t *req, HWND caller) {
+     return send_reply(caller, failed && req->verb == START ? KEY_BUSY : OK, buf);
+ }
+ 
++enum { JIYONG_TRANSLATE = 16384 };
++extern void jiyong_enable_translation(bool enabled);
++extern bool jiyong_translating(void);
++
+ static bool captured(void *ctx, int32_t index, snip_rect_t box, const uint32_t *pixels,
+                      const uint8_t *png, size_t length, uint32_t action, bool scrolling) {
+     win_context_t *win = ctx;
+@@ -361,7 +365,12 @@ static bool captured(void *ctx, int32_t index, snip_rect_t box, const uint32_t *
+     bool saved = action == SNIP_CAPTURE_SAVE, copied = action == SNIP_CAPTURE_TEXT || (!pixels && scrolling && action == SNIP_CAPTURE_COPY);
+     bool pinned = action == SNIP_CAPTURE_PIN, ok = action != SNIP_CAPTURE_CANCEL && action != SNIP_CAPTURE_FAILURE;
+     if (pixels) {
+-        if (*r->path) {
++        if ((r->flags & JIYONG_TRANSLATE) && !jiyong_translating()) {
++            if (action == SNIP_CAPTURE_COPY) {
++                copied = png ? win_hdr_output(win,png,length,2,pixels,w,h) : win_clipboard_write_image(win,pixels,w,h,w);
++                ok = copied;
++            }
++        } else if (*r->path) {
+             if (r->flags & FOLDER) {
+                 wchar_t name[MAX_PATH];
+                 lstrcpyW(name, r->path);
+@@ -389,6 +398,7 @@ static bool captured(void *ctx, int32_t index, snip_rect_t box, const uint32_t *
+         win_notice(win_label(text, *r->path ? WL_SAVE_FAILED : WL_COPY_FAILED), 1400);
+         return false;
+     }
++    jiyong_enable_translation(false);
+     win->capture_path = NULL;
+     int rc = action == SNIP_CAPTURE_CANCEL ? CANCELED : ok ? OK : FAILED_REQUEST;
+     HWND caller = pending.caller;
+@@ -523,7 +533,7 @@ static int recognize(win_context_t *win, request_t *req, HWND caller) {
+ static int dispatch(win_context_t *win, request_t *req, HWND caller) {
+     if ((!SNIP_HAS_RECORD && req->verb == SNIP_CMD_RECORD) ||
+         (!SNIP_HAS_OCR && (req->verb == OCR || req->verb == COPY_OCR))) return BAD_ARGUMENT;
+-    if (req->flags & ~(FULL|REGION|CLIP|AS_PIN|ONCE|WAIT|JSON|BACKEND|FOLDER|SNIP_ARG_GIF|SNIP_ARG_SELECTION|SNIP_ARG_NETWORK|SNIP_ARG_NOTIFY)) return BAD_ARGUMENT;
++    if (req->flags & ~(FULL|REGION|CLIP|AS_PIN|ONCE|WAIT|JSON|BACKEND|FOLDER|SNIP_ARG_GIF|SNIP_ARG_SELECTION|SNIP_ARG_NETWORK|SNIP_ARG_NOTIFY|JIYONG_TRANSLATE)) return BAD_ARGUMENT;
+ #if SNIP_HAS_OCR
+     bool uses_ocr = req->verb == OCR || req->verb == COPY_OCR ||
+         (req->verb == SNIP_CMD_PINS && req->page == SNIP_CLI_PIN_OCR) ||
+@@ -645,10 +655,14 @@ static int dispatch(win_context_t *win, request_t *req, HWND caller) {
+             r->bottom = min(y+GetSystemMetrics(SM_CYVIRTUALSCREEN),r->bottom);
+             if (!valid_rect(*r)) return BAD_ARGUMENT;
          }
++        bool translate = (req->flags & JIYONG_TRANSLATE) != 0;
++        if (translate && (!*req->path || !(req->flags & WAIT) || (req->flags & (FULL|REGION|CLIP|AS_PIN|FOLDER)))) return BAD_ARGUMENT;
++        jiyong_enable_translation(translate);
+         pending.request = *req;
+         pending.caller = (req->flags & (FULL|REGION|WAIT)) ? caller : NULL;
+-        win->capture_path = pending.request.path;
++        win->capture_path = translate ? NULL : pending.request.path;
+         if (!snip_core_capture_image((req->flags&FULL)!=0, req->flags&REGION ? &req->rect : NULL, captured,win,wants_png(req))) {
++            jiyong_enable_translation(false);
+             win->capture_path = NULL;
+             memset(&pending, 0, sizeof(pending));
+             return FAILED_REQUEST;
+diff --git a/src/platform/windows/win_main.c b/src/platform/windows/win_main.c
+index 6693844..aec78c3 100644
+--- a/src/platform/windows/win_main.c
++++ b/src/platform/windows/win_main.c
+@@ -772,6 +772,7 @@ static LRESULT CALLBACK daemon_wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPAR
+         snip_core_show_tooltip();
+         return 0;
      }
++    if (msg == WM_APP + 200) { snip_core_reload_config(); return 0; }
+     if (msg == WM_COPYDATA) return win_cli_receive(&g_win_ctx, (HWND)wparam, (const COPYDATASTRUCT *)lparam);
+     if (msg == WM_CLOSE) {
+         if (!g_win_ctx.pin_count && !win_ocr_visible() && !g_win_ctx.ocr_job && !g_win_ctx.ocr_downloading &&
+@@ -855,7 +856,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmdline, int show)
+         login = !once;
+     } else login = startup_launch();
+     bool shift = !login && GetAsyncKeyState(VK_SHIFT) < 0;
+-    HANDLE single_mutex = CreateMutexW(NULL, TRUE, L"Local\\sniplite-next.daemon");
++    HANDLE single_mutex = CreateMutexW(NULL, TRUE, L"Local\\jiyong.sniplite.daemon");
+     if (single_mutex != NULL && GetLastError() == ERROR_ALREADY_EXISTS) {
+         if (!login) {
+             HWND daemon = win_cli_find(true);
+@@ -879,7 +880,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmdline, int show)
+     wc.cbSize = sizeof(wc);
+     wc.lpfnWndProc = daemon_wnd_proc;
+     wc.hInstance = instance;
+-    wc.lpszClassName = L"sniplite_next.daemon";
++    wc.lpszClassName = L"jiyong.sniplite.daemon";
+     RegisterClassExW(&wc);
  
-diff --git a/src/ov_base.S b/src/ov_base.S
-index c94560d..0416cda 100644
---- a/src/ov_base.S
-+++ b/src/ov_base.S
-@@ -95,7 +95,7 @@ O:      .space OV_BYTES
+     g_win_ctx.daemon_hwnd = CreateWindowExW(
+diff --git a/src/ui/icons.zig b/src/ui/icons.zig
+index c349f2c..7b36084 100644
+--- a/src/ui/icons.zig
++++ b/src/ui/icons.zig
+@@ -27,6 +27,7 @@ pub const IconKind = enum(u8) {
+     long_shot,
+     ocr,
+     ocr_copy,
++    translate,
+     rec,
+     gif,
+     pin,
+@@ -158,6 +159,15 @@ const PROG_LONG = [_]IconOp{
+     .{ .kind = .polyline, .pts = &.{ 6.5, 13.5, 10.0, 17.0, 13.5, 13.5 } },
+ };
  
-         .globl kTbOrder
- kTbOrder:       .long T_RECT, T_ELLIPSE, T_LINE, T_ARROW, T_PEN, T_MARKER, T_MOSAIC, T_TEXT, T_NUMBER, T_SPOT, T_LENS
--                .long -1, B_UNDO, B_REDO, -1, B_LONG, B_REC, B_OCR, B_OCRCOPY, B_PIN, B_SAVE, B_CLOSE, B_OK
-+                .long -1, B_UNDO, B_REDO, -1, B_LONG, B_REC, B_OCR, B_OCRCOPY, B_TRANSLATE, B_PIN, B_SAVE, B_CLOSE, B_OK
- .Ltb_end:
-         .if .Ltb_end - kTbOrder - 4 * TB_ITEMS
-         .error "TB_ITEMS is not the number of entries of kTbOrder"
-diff --git a/src/ov_layout.inc b/src/ov_layout.inc
-index f5e069b..ebddfe8 100644
---- a/src/ov_layout.inc
-+++ b/src/ov_layout.inc
-@@ -71,7 +71,8 @@
- #define B_REC                        31
- #define B_LAST                       B_REC /* the commands are B_UNDO .. B_LAST */
- #define B_MORE                       32
--#define TB_ITEMS                     23    /* entries of kTbOrder, separators included */
-+#define B_TRANSLATE                  33
-+#define TB_ITEMS                     24    /* entries of kTbOrder, separators included */
- #define B_SIZE                       40
- #define B_FINE                       58
- #define B_RANDOM_MOSAIC              59
-diff --git a/src/ov_paint.S b/src/ov_paint.S
-index 43550b8..02e41e0 100644
---- a/src/ov_paint.S
-+++ b/src/ov_paint.S
-@@ -64,6 +64,7 @@
- #define DIC_UNDO 11
- #define DIC_MORE 23
- #define DIC_RANDOM_MOSAIC 24
-+#define DIC_TRANSLATE 25
- /* what the property bar holds (VIS_PB_RUNS): runs of buttons */
- #define PB_SIZES 1
- #define PB_COLORS 2
-@@ -942,6 +943,11 @@ ENDF
-  * the text is the run's first one plus the id's place in the run. Clobbers rcx. */
- SFUNC tip_text
-         ENDPROLOG
-+        cmp ecx, B_TRANSLATE
-+        jne .Ltip_not_translate
-+        TR rax, TIP_TRANSLATE
-+        ret
-+.Ltip_not_translate:
-         cmp ecx, B_FINE
-         je size_tip
-         cmp ecx, B_RANDOM_MOSAIC
-@@ -5168,6 +5174,11 @@ FUNC draw_toolbar
-         mov edx, DIC_RANDOM_MOSAIC
-         jmp 8f
- .Ldt_cmd:
-+        cmp ebp, B_TRANSLATE
-+        jne .Ldt_regular_cmd
-+        mov edx, DIC_TRANSLATE
-+        jmp 8f
-+.Ldt_regular_cmd:
-         lea ecx, [rbp - B_UNDO]
-         cmp ecx, B_LAST - B_UNDO
-         ja 9f
-diff --git a/src/ov_show.S b/src/ov_show.S
-index aeaac69..b307ad4 100644
---- a/src/ov_show.S
-+++ b/src/ov_show.S
-@@ -3006,6 +3006,12 @@ FUNC on_button
-         call ocr_panel                  /* the text panel beside the selection (ocr_ui.c) */
-         jmp .Lob_refresh
- 7:
-+        cmp ebx, B_TRANSLATE
-+        jne .Lob_not_translate
-+        add rsp, 32
-+        pop rbx
-+        jmp jiyong_translate_selection
-+.Lob_not_translate:
-         mov ecx, ACT_OCR
-         cmp ebx, B_OCRCOPY
-         je .Lob_finish
++const PROG_TRANSLATE = [_]IconOp{
++    .{ .kind = .polyline, .pts = &.{ 2.0, 12.0, 6.0, 3.0, 10.0, 12.0 } },
++    .{ .kind = .polyline, .pts = &.{ 4.0, 8.0, 8.0, 8.0 } },
++    .{ .kind = .polyline, .pts = &.{ 10.0, 9.0, 18.0, 9.0 } },
++    .{ .kind = .polyline, .pts = &.{ 14.0, 6.0, 14.0, 9.0 } },
++    .{ .kind = .polyline, .pts = &.{ 12.0, 10.0, 14.0, 14.0, 18.0, 18.0 } },
++    .{ .kind = .polyline, .pts = &.{ 16.0, 10.0, 14.0, 14.0, 10.0, 18.0 } },
++};
++
+ const PROG_OCR = [_]IconOp{
+     .{ .kind = .polyline, .pts = &.{ 3.0, 7.5, 3.0, 3.0, 7.5, 3.0 } },
+     .{ .kind = .polyline, .pts = &.{ 12.5, 3.0, 17.0, 3.0, 17.0, 7.5 } },
+@@ -327,6 +337,7 @@ fn program_for(kind: IconKind) []const IconOp {
+         .long_shot => &PROG_LONG,
+         .ocr => &PROG_OCR,
+         .ocr_copy => &PROG_OCR_COPY,
++        .translate => &PROG_TRANSLATE,
+         .rec => &PROG_REC,
+         .gif => &PROG_GIF,
+         .pin => &PROG_PIN,
+diff --git a/src/ui/views/capture_bar.zig b/src/ui/views/capture_bar.zig
+index 201f283..dc7d387 100644
+--- a/src/ui/views/capture_bar.zig
++++ b/src/ui/views/capture_bar.zig
+@@ -48,6 +48,7 @@ pub const ToolbarButtonId = enum(u8) {
+     action_long,
+     action_ocr,
+     action_ocr_copy,
++    action_translate,
+     action_rec,
+     action_pin,
+     action_save,
+@@ -57,6 +58,9 @@ pub const ToolbarButtonId = enum(u8) {
+ 
+ // Visibility changes the layout. Disabled commands keep their place but
+ // cannot be invoked by pointer, keyboard or a local integration.
++pub var translation_enabled = false;
++pub var translating = false;
++
+ pub const Actions = struct {
+     undo: bool,
+     redo: bool,
+@@ -66,6 +70,7 @@ pub const Actions = struct {
+     pub fn visible(id: ToolbarButtonId, pin: bool, ocr: bool) bool {
+         return switch (id) {
+             .none => false,
++            .action_translate => !pin and translation_enabled,
+             .action_long => !pin,
+             .action_rec => !pin and @import("features").record,
+             .action_ocr, .action_ocr_copy => ocr and @import("features").ocr,
+@@ -109,7 +114,7 @@ pub const PropActionId = enum(u8) {
+ // The command dispatcher and the localized hints share the same bindings.
+ pub const button_keys = [@backingInt(ToolbarButtonId.action_ok) + 1]config.EditorAction{
+     .none, .rect, .ellipse, .line, .arrow,    .pen,    .marker, .mosaic, .text, .number, .spot, .lens, .none,
+-    .undo, .redo, .long,    .ocr,  .ocr_copy, .record, .pin,    .save,   .none, .copy,
++    .undo, .redo, .long,    .ocr,  .ocr_copy, .none, .record, .pin,    .save,   .none, .copy,
+ };
+ 
+ // A stationary control keeps its timer even when the pointer moves within it.
+@@ -141,6 +146,7 @@ pub const Hover = struct {
+         const l = Locale{ .language = cfg.active_language() };
+         const action = button_keys[@backingInt(id)];
+         const name = switch (id) {
++            .action_translate => return "翻译选区",
+             .tool_star => l.tr(.star),
+             .action_pin => l.tr(.pin_to_the_screen),
+             .action_close => return l.tr(.cancel_esc),
+@@ -479,6 +485,7 @@ fn button_icon(btn: ToolbarButtonId) icons.IconKind {
+         .action_rec => .rec,
+         .action_ocr => .ocr,
+         .action_ocr_copy => .ocr_copy,
++        .action_translate => .translate,
+         .action_pin => .pin,
+         .action_save => .save,
+         .action_close => .close,
+@@ -492,8 +499,8 @@ fn button_icon(btn: ToolbarButtonId) icons.IconKind {
+ pub const ToolbarLayout = struct {
+     bar_rect: Rect = .{},
+     prop_rect: Rect = .{},
+-    buttons: [18]ToolbarButtonId = @splat(.none),
+-    button_rects: [18]Rect = @splat(.{}),
++    buttons: [19]ToolbarButtonId = @splat(.none),
++    button_rects: [19]Rect = @splat(.{}),
+     sep_rects: [6]Rect = @splat(.{}),
+     sep_count: usize = 0,
+     size_rects: [3]Rect = @splat(.{}),
+@@ -594,7 +601,7 @@ pub const ToolbarLayout = struct {
+     pub fn compute(sel: Rect, bounds: Rect, scale: f32, show_props: bool, state: PropBarState, position: ?types.Point) ToolbarLayout {
+         var b = ToolbarLayout{ .stroke = state.groups.stroke };
+         const gap = px(6, scale);
+-        const count: i32 = 14 + @as(i32, @intFromBool(Actions.visible(.action_long, state.pin_edit, state.show_ocr))) +
++        const count: i32 = 14 + @as(i32, @intFromBool(Actions.visible(.action_translate, state.pin_edit, state.show_ocr))) + @as(i32, @intFromBool(Actions.visible(.action_long, state.pin_edit, state.show_ocr))) +
+             @as(i32, @intFromBool(Actions.visible(.action_rec, state.pin_edit, state.show_ocr))) +
+             2 * @as(i32, @intFromBool(Actions.visible(.action_ocr, state.pin_edit, state.show_ocr)));
+         const split = count * px(30, scale) + 2 * (px(9, scale) + px(4, scale)) > bounds.width();
+@@ -644,7 +651,7 @@ pub const ToolbarLayout = struct {
+             .tool_mosaic,                    .tool_text,                                    .tool_number,
+             .tool_spot,                      .tool_lens,                                    .action_undo,
+             .action_redo,                    .action_long,                                  .action_rec,
+-            .action_ocr,                     .action_ocr_copy,                              .action_pin,
++            .action_ocr,                     .action_ocr_copy, .action_translate, .action_pin,
+             .action_save,                    .action_close,                                 .action_ok,
+         };
+         var n: usize = 0;

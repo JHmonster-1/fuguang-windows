@@ -14,7 +14,7 @@ internal static class SnipLiteSettingsService
     private static readonly string[] StandaloneHotkeys =
     [
         "hotkey", "copy_hotkey", "quick_hotkey", "pin_hotkey", "toggle_hotkey",
-        "pick_hotkey", "record_hotkey", "ocr_hotkey", "ocr_copy_hotkey", "window_hotkey"
+        "pick_hotkey", "record_hotkey", "ocr_hotkey", "ocr_copy_hotkey", "window_hotkey", "long_hotkey", "size_hotkey", "restore_hotkey"
     ];
     private static bool _initialized;
 
@@ -35,7 +35,7 @@ internal static class SnipLiteSettingsService
             var adjacentIni = Path.Combine(Path.GetDirectoryName(EnginePath)!, IniName);
             var upperPath = new StringBuilder(adjacentIni);
             _ = CharUpperBuff(upperPath, (uint)upperPath.Length);
-            // SnipLite 1.7.2 keys the per-user location file by this hash of the adjacent INI path.
+            // SnipLite 2.0 keys the per-user location file by this hash of the adjacent INI path.
             var hash = upperPath.ToString().Aggregate(14695981039346656037UL,
                 (value, character) => unchecked((value ^ character) * 1099511628211UL));
             var locationDirectory = Path.Combine(
@@ -79,7 +79,7 @@ internal static class SnipLiteSettingsService
 
     internal static async Task ReloadRunningAsync()
     {
-        var window = FindWindow("jiyong.sniplite.daemon", null);
+        var window = FindWindowEx(new IntPtr(-3), IntPtr.Zero, "jiyong.sniplite.daemon", null);
         if (window == IntPtr.Zero)
         {
             return;
@@ -99,13 +99,10 @@ internal static class SnipLiteSettingsService
                 return;
             }
 
-            var startInfo = new ProcessStartInfo(EnginePath) { UseShellExecute = false };
-            startInfo.ArgumentList.Add("--once");
-            startInfo.ArgumentList.Add("_reload");
-            using var process = Process.Start(startInfo);
-            if (process is not null)
+            // SnipLite 2.0 uses a message-only window. Reload the verified instance in place.
+            if (!await Task.Run(() => PostMessage(window, 0x8000 + 200, IntPtr.Zero, IntPtr.Zero)))
             {
-                await process.WaitForExitAsync();
+                DiagnosticLog.Write("刷新截图组件设置失败：无法通知截图进程。");
             }
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception)
@@ -189,7 +186,10 @@ internal static class SnipLiteSettingsService
     private static extern uint CharUpperBuff(StringBuilder text, uint length);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr FindWindow(string className, string? windowName);
+    private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string? windowName);
+
+    [DllImport("user32.dll")]
+    private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
